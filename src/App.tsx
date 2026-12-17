@@ -286,6 +286,13 @@ function NochebuenaApp() {
     setOverlay('customize');
   }, [activeTree]);
 
+  const handleOpenAccessCode = useCallback(() => {
+    soundEngine.playSoftClick();
+    setCodeError(null);
+    setOwnedTrees(getOwnedTrees());
+    setOverlay('accessCode');
+  }, []);
+
   const handleOpenTree = useCallback((treeId: string, accessCode?: string) => {
     setActiveTreeId(treeId);
     setView('tree');
@@ -470,7 +477,10 @@ function NochebuenaApp() {
         lang={lang}
         isDarkEnv={isDarkEnv}
         soundOn={soundOn}
+        isViewingOwnTree={isOwner}
+        hasSavedTrees={ownedTrees.length > 0}
         onGoHome={handleGoHome}
+        onOpenAccessCode={handleOpenAccessCode}
         onToggleLang={() => {
           soundEngine.playSoftClick();
           setLang((l) => (l === 'es' ? 'en' : 'es'));
@@ -523,12 +533,7 @@ function NochebuenaApp() {
 
             <button
               type="button"
-              onClick={() => {
-                soundEngine.playSoftClick();
-                setCodeError(null);
-                setOwnedTrees(getOwnedTrees());
-                setOverlay('accessCode');
-              }}
+              onClick={handleOpenAccessCode}
               className="flex items-center justify-center gap-2 rounded-full border border-[#17211B]/12 bg-[#F6F6F2]/92 px-5 py-2.5 text-[13px] text-[#3E4942] transition-colors hover:bg-[#F6F6F2] whitespace-nowrap cursor-pointer"
             >
               <KeyRound className="h-3.5 w-3.5 text-[#58635C]" strokeWidth={1.8} />
@@ -739,13 +744,27 @@ function NochebuenaApp() {
                       </button>
                     </div>
 
-                    {hasSentGiftHere && (
-                      <div className="flex justify-center">
+                    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
+                      <button
+                        type="button"
+                        onClick={handleOpenAccessCode}
+                        className={`inline-flex items-center gap-1.5 text-[12px] font-medium transition-opacity hover:opacity-80 cursor-pointer ${secondaryTextClass}`}
+                      >
+                        <KeyRound className="h-3.5 w-3.5" />
+                        <span>
+                          {lang === 'es' ? '¿Ya tienes árbol?' : 'Have a tree?'}{' '}
+                          <span className={`underline underline-offset-4 font-semibold ${primaryTextClass}`}>
+                            {lang === 'es' ? 'Entra con tu código' : 'Enter code'}
+                          </span>
+                        </span>
+                      </button>
+
+                      {hasSentGiftHere && (
                         <button
                           type="button"
                           disabled={removingGift}
                           onClick={() => void handleDeleteOwnGift()}
-                          className={`inline-flex items-center gap-1.5 text-[13px] font-medium underline underline-offset-4 transition-opacity hover:opacity-75 disabled:opacity-50 cursor-pointer ${secondaryTextClass}`}
+                          className={`inline-flex items-center gap-1.5 text-[12px] font-medium underline underline-offset-4 transition-opacity hover:opacity-75 disabled:opacity-50 cursor-pointer ${secondaryTextClass}`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           <span>
@@ -758,8 +777,8 @@ function NochebuenaApp() {
                                 : 'Delete my gift'}
                           </span>
                         </button>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 )}
 
@@ -838,6 +857,8 @@ function NochebuenaApp() {
         <AccessCodeModal
           lang={lang}
           savedTrees={ownedTrees}
+          currentTreeId={activeTreeId}
+          currentAccessCode={isOwner ? currentOwnerEntry?.accessCode : undefined}
           loading={codeLoading}
           errorMessage={codeError}
           onSubmitCode={(c) => void handleSubmitAccessCode(c)}

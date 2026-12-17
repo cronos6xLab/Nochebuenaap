@@ -22,6 +22,8 @@ test('access code generation, normalization, and validation', () => {
   assert.match(code, /^NOCHE-[A-Z0-9]{6}$/);
   assert.equal(isValidAccessCodeFormat(code), true);
   assert.equal(normalizeAccessCode('  noche-ab12cd  '), 'NOCHE-AB12CD');
+  assert.equal(normalizeAccessCode('ab12cd'), 'NOCHE-AB12CD');
+  assert.equal(normalizeAccessCode('nocheab12cd'), 'NOCHE-AB12CD');
   assert.equal(isValidAccessCodeFormat('no'), false);
 });
 

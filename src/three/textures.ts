@@ -323,16 +323,56 @@ export function getGiftPatternTexture(
   const [canvas, ctx] = createCanvas(256, 256);
 
   if (finish === 'holographic') {
+    const base = new THREE.Color(baseHex);
+    const hsl = { h: 0, s: 0, l: 0 };
+    base.getHSL(hsl);
+
+    const wrapHue = (h: number) => ((h % 1) + 1) % 1;
+    const hexFromHsl = (h: number, s: number, l: number) =>
+      `#${new THREE.Color().setHSL(wrapHue(h), Math.min(1, Math.max(0, s)), Math.min(0.95, Math.max(0.08, l))).getHexString()}`;
+
+    const isDarkNeutral = hsl.l < 0.18;
+    const isLightNeutral = hsl.l > 0.82;
+
+    const c0 = baseHex;
+    const c1 = isDarkNeutral
+      ? '#253D5B'
+      : isLightNeutral
+        ? '#F6D8E4'
+        : hexFromHsl(hsl.h + 0.085, Math.max(0.55, hsl.s + 0.15), Math.min(0.76, hsl.l + 0.14));
+    const c2 = isDarkNeutral
+      ? '#4A285C'
+      : isLightNeutral
+        ? '#D9F1F6'
+        : hexFromHsl(hsl.h - 0.11, Math.max(0.55, hsl.s + 0.12), Math.min(0.78, hsl.l + 0.18));
+    const c3 = isDarkNeutral
+      ? '#1E5252'
+      : isLightNeutral
+        ? '#E6E0F8'
+        : hexFromHsl(hsl.h + 0.19, Math.max(0.5, hsl.s + 0.1), Math.min(0.74, hsl.l + 0.12));
+
     const grad = ctx.createLinearGradient(0, 0, 256, 256);
-    grad.addColorStop(0, baseHex);
-    grad.addColorStop(0.28, '#90D5E4');
-    grad.addColorStop(0.55, '#D7A4E2');
-    grad.addColorStop(0.8, '#8FE3CF');
-    grad.addColorStop(1, baseHex);
+    grad.addColorStop(0.0, c0);
+    grad.addColorStop(0.24, c1);
+    grad.addColorStop(0.5, c2);
+    grad.addColorStop(0.76, c3);
+    grad.addColorStop(1.0, c0);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
-    ctx.fillStyle = 'rgba(255,255,255,0.16)';
-    for (let i = -256; i < 512; i += 24) {
+
+    // Subtle color-preserving cross wash so the chosen hue dominates the tornasol foil
+    ctx.fillStyle = baseHex;
+    ctx.globalAlpha = isDarkNeutral ? 0.24 : 0.34;
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.globalAlpha = 1;
+
+    // Diagonal prismatic sheen bands
+    for (let i = -256; i < 512; i += 28) {
+      const bandGrad = ctx.createLinearGradient(i, 0, i - 140, 256);
+      bandGrad.addColorStop(0, 'rgba(255,255,255,0.26)');
+      bandGrad.addColorStop(0.5, 'rgba(255,255,255,0.06)');
+      bandGrad.addColorStop(1, 'rgba(255,255,255,0.22)');
+      ctx.fillStyle = bandGrad;
       ctx.beginPath();
       ctx.moveTo(i, 0);
       ctx.lineTo(i + 12, 0);

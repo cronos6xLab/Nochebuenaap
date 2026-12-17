@@ -310,7 +310,7 @@ export function GiftComposerSheet({
                   placeholder={
                     lang === 'es' ? 'Así sabrá de quién es' : 'So they know who it is from'
                   }
-                  className="mt-1.5 w-full rounded-xl border border-[#17211B]/22 bg-[#F6F6F2] px-4 py-3 text-[15px] text-[#17211B] placeholder:text-[#8A928B] focus:border-[#1A3124] focus:outline-none"
+                  className="mt-1.5 w-full rounded-xl border border-[#17211B]/22 bg-[#F6F6F2] px-4 py-3 text-base text-[#17211B] placeholder:text-[#8A928B] focus:border-[#1A3124] focus:outline-none"
                 />
               </div>
 
@@ -337,7 +337,7 @@ export function GiftComposerSheet({
                       ? `Lo que quieras decirle a ${ownerName}`
                       : `Write something heartfelt for ${ownerName}`
                   }
-                  className="mt-1.5 w-full resize-none rounded-xl border border-[#17211B]/22 bg-[#F6F6F2] px-4 py-3 text-[15px] leading-relaxed text-[#17211B] placeholder:text-[#8A928B] focus:border-[#1A3124] focus:outline-none"
+                  className="mt-1.5 w-full resize-none rounded-xl border border-[#17211B]/22 bg-[#F6F6F2] px-4 py-3 text-base leading-relaxed text-[#17211B] placeholder:text-[#8A928B] focus:border-[#1A3124] focus:outline-none"
                 />
                 <p className="mt-1.5 text-[12px] text-[#667068]">
                   {lang === 'es'

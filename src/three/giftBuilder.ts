@@ -32,9 +32,22 @@ function buildPaperMaterial(
 ): THREE.MeshPhysicalMaterial {
   if (treeStyle === 'minecraft') {
     const tex =
-      finish === 'dots' || finish === 'stripes' || finish === 'stars'
+      finish === 'dots' || finish === 'stripes' || finish === 'stars' || finish === 'holographic'
         ? getGiftPatternTexture(finish, boxHex, ribbonHex, 1)
         : getMinecraftPixelTexture('giftWrap', boxHex);
+    if (finish === 'holographic') {
+      return new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        map: tex ?? undefined,
+        roughness: 0.12,
+        metalness: 0.55,
+        iridescence: 1.0,
+        iridescenceIOR: 1.38,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.05,
+        envMapIntensity: 1.75,
+      });
+    }
     if (finish === 'matte') {
       return new THREE.MeshPhysicalMaterial({
         color: 0xffffff,
@@ -97,12 +110,12 @@ function buildPaperMaterial(
       color: 0xffffff,
       map: patternTex ?? undefined,
       roughness: 0.1,
-      metalness: 0.56,
+      metalness: 0.62,
       iridescence: 1.0,
-      iridescenceIOR: 1.42,
+      iridescenceIOR: 1.38,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      envMapIntensity: 1.65,
+      clearcoatRoughness: 0.03,
+      envMapIntensity: 1.85,
     });
   }
   if (patternTex) {

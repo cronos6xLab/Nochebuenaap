@@ -19,7 +19,14 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ID_REGEX = /^[a-zA-Z0-9_-]{4,64}$/;
 
 export function normalizeAccessCode(raw: string): string {
-  return raw.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  if (/^[A-Z0-9]{6}$/.test(cleaned)) {
+    return `NOCHE-${cleaned}`;
+  }
+  if (/^NOCHE[A-Z0-9]{6}$/.test(cleaned)) {
+    return `NOCHE-${cleaned.slice(5)}`;
+  }
+  return cleaned;
 }
 
 export function isValidAccessCodeFormat(raw: string): boolean {

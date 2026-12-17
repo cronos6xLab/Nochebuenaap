@@ -287,7 +287,7 @@ export function TreeCustomizerSheet({
                     if (localError) setLocalError(null);
                   }}
                   placeholder={lang === 'es' ? 'Ej. Cronos' : 'e.g. Cronos'}
-                  className="mt-1.5 w-full rounded-xl border border-[#17211B]/18 bg-[#F6F6F2] px-4 py-3 text-[15px] text-[#17211B] placeholder:text-[#8A928B] focus:border-[#1A3124] focus:outline-none"
+                  className="mt-1.5 w-full rounded-xl border border-[#17211B]/18 bg-[#F6F6F2] px-4 py-3 text-base text-[#17211B] placeholder:text-[#8A928B] focus:border-[#1A3124] focus:outline-none"
                 />
               </div>
 
