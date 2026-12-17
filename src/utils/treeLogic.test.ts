@@ -140,6 +140,6 @@ test('Instagram Story copy and file name helpers format cleanly', () => {
   const enCopy = buildStoryCopy('Cronos', 'en');
   assert.ok(enCopy.subtitle.includes("Cronos's tree"));
 
-  assert.equal(buildStoryFileName('Sofía Muñoz'), 'historia-nochebuena-sofia-munoz.png');
-  assert.equal(buildStoryFileName('🎄'), 'historia-nochebuena-mi-arbol.png');
+  assert.equal(buildStoryFileName('Sofía Muñoz'), 'historia-nochebuena-sofia-munoz.jpg');
+  assert.equal(buildStoryFileName('🎄'), 'historia-nochebuena-mi-arbol.jpg');
 });

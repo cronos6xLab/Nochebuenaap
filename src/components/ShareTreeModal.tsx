@@ -45,6 +45,7 @@ export function ShareTreeModal({
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [showInstagramStudio, setShowInstagramStudio] = useState(false);
+  const [showFullStoryPreview, setShowFullStoryPreview] = useState(false);
   const [storyCard, setStoryCard] = useState<GeneratedStoryCard | null>(null);
   const [generatingStory, setGeneratingStory] = useState(false);
   const [storyStatus, setStoryStatus] = useState<string | null>(null);
@@ -55,7 +56,12 @@ export function ShareTreeModal({
   );
   const social = buildSocialShareLinks(shareUrl, ownerName, lang);
 
-  // Generate 1080x1920 Instagram Story PNG when entering the Instagram Story view
+  const isIosDevice =
+    typeof navigator !== 'undefined' &&
+    (/iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
+  // Generate 1080x1920 Instagram Story JPEG when entering the Instagram Story view
   useEffect(() => {
     if (!showInstagramStudio || storyCard) return;
     let cancelled = false;
@@ -128,8 +134,13 @@ export function ShareTreeModal({
     document.body.removeChild(link);
   };
 
+  /**
+   * CRITICAL iOS FIX:
+   * Never `await` clipboard BEFORE `navigator.share({ files })` — doing so expires iOS Safari's
+   * transient user gesture and forces fallback to `<a download>` (which saves to "Archivos" instead of "Fotos").
+   * Passing ONLY `{ files: [file] }` makes iOS display "Guardar imagen" (directly to Fotos) and Instagram!
+   */
   const handleShareInstagramStory = async () => {
-    await copyText(shareUrl, setCopiedLink);
     if (!storyCard) return;
 
     const canNativeShareFile =
@@ -140,20 +151,34 @@ export function ShareTreeModal({
 
     if (canNativeShareFile) {
       try {
-        await navigator.share({
-          files: [storyCard.file],
-          title: `Nochebuena — ${ownerName}`,
-          text: social.shareText,
-        });
+        await navigator.share({ files: [storyCard.file] });
+        void copyText(shareUrl, setCopiedLink);
         setStoryStatus(
           lang === 'es'
-            ? '¡Enlace copiado! Ahora agrega el sticker de Enlace y pégalo.'
-            : 'Link copied! Now add the Link sticker and paste it.'
+            ? '¡Listo! Enlace copiado. En Instagram solo agrega el sticker de Enlace y pégalo.'
+            : 'Done! Link copied. In Instagram just add the Link sticker and paste it.'
         );
         return;
-      } catch {
-        // User cancelled share sheet or platform rejected file share; fall back to download
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          // User closed the native share sheet intentionally — do not dump to Files
+          return;
+        }
       }
+    }
+
+    await copyText(shareUrl, setCopiedLink);
+
+    if (isIosDevice) {
+      // On iOS browsers that block file sharing (e.g. in-app WebViews), open full-size image
+      // so the user can press-and-hold → "Guardar en Fotos" (straight to Photos gallery, not Files!)
+      setShowFullStoryPreview(true);
+      setStoryStatus(
+        lang === 'es'
+          ? 'Mantén presionada la imagen y elige "Guardar en Fotos" para que aparezca en Instagram.'
+          : 'Press and hold the image and choose "Save to Photos" so it appears in Instagram.'
+      );
+      return;
     }
 
     triggerDownload(storyCard);
@@ -187,6 +212,72 @@ export function ShareTreeModal({
       aria-modal="true"
       aria-label={lang === 'es' ? 'Comparte tu árbol' : 'Share your tree'}
     >
+      {/* Fullscreen Press-and-Hold Save-to-Photos View (guaranteed iOS Photos gallery save) */}
+      {showFullStoryPreview && storyCard ? (
+        <div className="relative flex max-h-[94dvh] w-full max-w-[420px] flex-col items-center rounded-[28px] border border-[#17211B]/12 bg-[#141A17] p-4 text-[#F6F6F2] shadow-2xl">
+          <div className="mb-3 flex w-full items-center justify-between gap-2">
+            <span className="text-[12.5px] font-semibold text-[#F6F6F2]">
+              {lang === 'es'
+                ? 'Mantén presionada la imagen → Guardar en Fotos'
+                : 'Press & hold image → Save to Photos'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowFullStoryPreview(false)}
+              aria-label={lang === 'es' ? 'Volver' : 'Back'}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/12 text-[#F6F6F2] hover:bg-white/20 cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl">
+            <img
+              src={storyCard.dataUrl}
+              alt={
+                lang === 'es'
+                  ? `Tarjeta de historia de ${ownerName} — mantén presionada para guardar en Fotos`
+                  : `${ownerName}'s Story card — press and hold to save to Photos`
+              }
+              className="max-h-[68dvh] w-auto rounded-2xl object-contain select-auto"
+              style={{ WebkitTouchCallout: 'default' }}
+              data-testid="instagram-story-fullscreen"
+            />
+          </div>
+
+          <p className="mt-3 text-center text-[11.5px] leading-snug text-[#C9D2CE]">
+            {lang === 'es'
+              ? 'Así se guarda directo en tu galería de Fotos (no en Archivos) y aparecerá al instante al subir tu Historia en Instagram.'
+              : 'This saves directly to your Photos gallery (not Files) so Instagram finds it right away.'}
+          </p>
+
+          <div className="mt-3 flex w-full gap-2">
+            <button
+              type="button"
+              onClick={() => void copyText(shareUrl, setCopiedLink)}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#1A3124] px-4 py-2.5 text-[12.5px] font-semibold text-[#F6F6F2] cursor-pointer"
+            >
+              {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
+              <span>
+                {copiedLink
+                  ? lang === 'es'
+                    ? 'Enlace copiado'
+                    : 'Link copied'
+                  : lang === 'es'
+                    ? 'Copiar enlace'
+                    : 'Copy link'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowFullStoryPreview(false)}
+              className="rounded-full bg-white/14 px-4 py-2.5 text-[12.5px] font-semibold text-[#F6F6F2] cursor-pointer"
+            >
+              {lang === 'es' ? 'Listo' : 'Done'}
+            </button>
+          </div>
+        </div>
+      ) : (
       <div className="relative max-h-[92dvh] w-full max-w-[490px] overflow-y-auto rounded-[28px] border border-[#17211B]/12 bg-[#F6F6F2] p-6 text-[#17211B] shadow-2xl sm:p-7">
         <button
           type="button"
@@ -213,34 +304,47 @@ export function ShareTreeModal({
             </h2>
             <p className="mt-1 text-[13px] leading-relaxed text-[#5B645D]">
               {lang === 'es'
-                ? 'Creamos una tarjeta 9:16 con tu árbol y un recuadro guía para que pegar tu enlace sea facilísimo.'
-                : 'We created a 9:16 Story card of your tree with a guided drop zone so adding your link takes seconds.'}
+                ? 'Tu enlace ya se copió. Guarda esta tarjeta en tu galería de Fotos y súbela a tu Historia.'
+                : 'Your link is already copied. Save this card to your Photos gallery and post it to your Story.'}
             </p>
 
             {/* Preview + 3-Step Visual Guide */}
             <div className="mt-4 grid grid-cols-1 items-center gap-4 sm:grid-cols-[156px_1fr]">
-              {/* 9:16 Story Preview */}
-              <div className="mx-auto aspect-[9/16] w-[144px] overflow-hidden rounded-[20px] border border-[#17211B]/14 bg-[#EAE9E1] shadow-md sm:w-[156px]">
-                {generatingStory ? (
-                  <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-3 text-center text-[11px] text-[#5B645D]">
-                    <Loader2 className="h-5 w-5 animate-spin text-[#1A3124]" />
-                    <span>{lang === 'es' ? 'Creando tarjeta...' : 'Building card...'}</span>
-                  </div>
-                ) : storyCard ? (
-                  <img
-                    src={storyCard.dataUrl}
-                    alt={
-                      lang === 'es'
-                        ? `Vista previa de historia para el árbol de ${ownerName}`
-                        : `Instagram Story preview for ${ownerName}'s tree`
-                    }
-                    className="h-full w-full object-cover"
-                    data-testid="instagram-story-preview"
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center px-3 text-center text-[11px] text-[#5B645D]">
-                    {lang === 'es' ? 'Vista previa no disponible' : 'Preview unavailable'}
-                  </div>
+              {/* 9:16 Story Preview (long-pressable directly to Save to Photos on iOS!) */}
+              <div className="mx-auto flex flex-col items-center">
+                <div className="aspect-[9/16] w-[144px] overflow-hidden rounded-[20px] border border-[#17211B]/14 bg-[#EAE9E1] shadow-md sm:w-[156px]">
+                  {generatingStory ? (
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-3 text-center text-[11px] text-[#5B645D]">
+                      <Loader2 className="h-5 w-5 animate-spin text-[#1A3124]" />
+                      <span>{lang === 'es' ? 'Creando tarjeta...' : 'Building card...'}</span>
+                    </div>
+                  ) : storyCard ? (
+                    <img
+                      src={storyCard.dataUrl}
+                      alt={
+                        lang === 'es'
+                          ? `Vista previa de historia para el árbol de ${ownerName}`
+                          : `Instagram Story preview for ${ownerName}'s tree`
+                      }
+                      onClick={() => setShowFullStoryPreview(true)}
+                      className="h-full w-full cursor-zoom-in object-cover select-auto"
+                      style={{ WebkitTouchCallout: 'default' }}
+                      data-testid="instagram-story-preview"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center px-3 text-center text-[11px] text-[#5B645D]">
+                      {lang === 'es' ? 'Vista previa no disponible' : 'Preview unavailable'}
+                    </div>
+                  )}
+                </div>
+                {storyCard && (
+                  <button
+                    type="button"
+                    onClick={() => setShowFullStoryPreview(true)}
+                    className="mt-1.5 text-[11px] font-medium text-[#546158] underline underline-offset-2 hover:text-[#17211B] cursor-pointer"
+                  >
+                    {lang === 'es' ? 'Abrir grande (Guardar en Fotos)' : 'Open full size (Save to Photos)'}
+                  </button>
                 )}
               </div>
 
@@ -253,11 +357,11 @@ export function ShareTreeModal({
                   <span>
                     {lang === 'es' ? (
                       <>
-                        Toca el botón verde: <strong>se guarda tu imagen y se copia tu enlace</strong> automáticamente.
+                        Toca el botón verde y elige <strong>Guardar imagen</strong> (o mantén presionada la imagen → <strong>Guardar en Fotos</strong>).
                       </>
                     ) : (
                       <>
-                        Tap the button below: <strong>your image saves and your link copies</strong> automatically.
+                        Tap the green button and choose <strong>Save Image</strong> (or press & hold the image → <strong>Save to Photos</strong>).
                       </>
                     )}
                   </span>
@@ -269,11 +373,11 @@ export function ShareTreeModal({
                   <span>
                     {lang === 'es' ? (
                       <>
-                        Sube la tarjeta en <strong>Tu Historia</strong> de Instagram.
+                        Sube la foto desde tu galería en <strong>Tu Historia</strong> de Instagram.
                       </>
                     ) : (
                       <>
-                        Upload the card to your <strong>Instagram Story</strong>.
+                        Upload the photo from your camera roll to your <strong>Instagram Story</strong>.
                       </>
                     )}
                   </span>
@@ -285,7 +389,7 @@ export function ShareTreeModal({
                   <span>
                     {lang === 'es' ? (
                       <>
-                        Toca el ícono de <strong>Stickers</strong> → <strong>Enlace</strong> → <strong>Pegar</strong> y colócalo sobre el recuadro guía.
+                        Toca <strong>Stickers</strong> → <strong>Enlace</strong> → <strong>Pegar</strong> y colócalo sobre el recuadro guía.
                       </>
                     ) : (
                       <>
@@ -304,7 +408,7 @@ export function ShareTreeModal({
               </div>
             )}
 
-            {/* Primary 1-Tap Action: Copy Link + Share/Save Story Card */}
+            {/* Primary 1-Tap Action: Native Share Sheet (Save Image to Photos / Instagram) */}
             <button
               type="button"
               disabled={generatingStory || !storyCard}
@@ -314,8 +418,8 @@ export function ShareTreeModal({
               <Instagram className="h-4 w-4" />
               <span>
                 {lang === 'es'
-                  ? 'Copiar enlace y compartir Historia'
-                  : 'Copy link & share Story'}
+                  ? 'Guardar en Fotos / Compartir'
+                  : 'Save to Photos / Share'}
               </span>
             </button>
 
@@ -325,7 +429,10 @@ export function ShareTreeModal({
                 type="button"
                 disabled={!storyCard}
                 onClick={() => {
-                  if (storyCard) {
+                  if (!storyCard) return;
+                  if (isIosDevice) {
+                    setShowFullStoryPreview(true);
+                  } else {
                     triggerDownload(storyCard);
                     setStoryStatus(
                       lang === 'es'
@@ -337,7 +444,7 @@ export function ShareTreeModal({
                 className="flex items-center justify-center gap-1.5 rounded-xl bg-[#EAE9E1] px-2.5 py-2.5 text-[12px] font-semibold text-[#17211B] transition-colors hover:bg-[#DFDED4] disabled:opacity-50 whitespace-nowrap cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
-                <span>{lang === 'es' ? 'Guardar' : 'Save'}</span>
+                <span>{lang === 'es' ? 'Ver / Fotos' : 'Full / Save'}</span>
               </button>
 
               <button
@@ -535,6 +642,7 @@ export function ShareTreeModal({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

@@ -458,9 +458,11 @@ export function TreeSceneCanvas({
       try {
         treeHolder.rotation.y = 0;
         giftsHolder.rotation.y = 0;
-        camera.position.set(0, 2.55, 11.4);
-        controls.target.set(0, 1.82, 0);
-        camera.lookAt(0, 1.82, 0);
+        const aspect = camera.aspect || 1;
+        const snapZ = aspect < 1 ? Math.min(20.5, 11.2 / Math.max(aspect, 0.52)) : 11.4;
+        camera.position.set(0, 2.7, snapZ);
+        controls.target.set(0, 1.92, 0);
+        camera.lookAt(0, 1.92, 0);
         renderer.render(scene, camera);
         return renderer.domElement.toDataURL('image/png');
       } catch {

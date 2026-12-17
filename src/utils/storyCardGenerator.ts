@@ -42,7 +42,7 @@ export function buildStoryFileName(ownerName: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 24);
-  return `historia-nochebuena-${slug || 'mi-arbol'}.png`;
+  return `historia-nochebuena-${slug || 'mi-arbol'}.jpg`;
 }
 
 function drawRoundedRect(
@@ -234,16 +234,20 @@ export async function generateInstagramStoryCard(params: {
   ctx.font = '500 26px -apple-system, BlinkMacSystemFont, "Plus Jakarta Sans", sans-serif';
   ctx.fillText(copy.footer, W / 2, 1710);
 
-  const dataUrl = canvas.toDataURL('image/png');
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.94);
   const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((b) => {
-      if (b) resolve(b);
-      else reject(new Error('Failed to export Story PNG blob.'));
-    }, 'image/png');
+    canvas.toBlob(
+      (b) => {
+        if (b) resolve(b);
+        else reject(new Error('Failed to export Story JPEG blob.'));
+      },
+      'image/jpeg',
+      0.94
+    );
   });
 
   const fileName = buildStoryFileName(params.ownerName);
-  const file = new File([blob], fileName, { type: 'image/png' });
+  const file = new File([blob], fileName, { type: 'image/jpeg' });
 
   return { dataUrl, blob, file, fileName };
 }
