@@ -41,7 +41,7 @@ import {
   updateTreeCustomization,
   type StoredOwnedTree,
 } from './services/treeRepository';
-import { formatCreatedDate, getUnlockStatus } from './utils/treeLogic';
+import { formatCreatedDate, getGiftDisplayLabel, getUnlockStatus } from './utils/treeLogic';
 import { soundEngine } from './utils/soundEngine';
 import { TreeSceneCanvas, type EditorFocusArea } from './three/TreeSceneCanvas';
 import { TopBar } from './components/TopBar';
@@ -113,7 +113,8 @@ function NochebuenaApp() {
   );
   const [treeNotFound, setTreeNotFound] = useState(false);
   const [gifts, setGifts] = useState<GiftRecord[]>(isInitialDemo ? DEMO_TREE_GIFTS : []);
-  const [hasSentGiftHere, setHasSentGiftHere] = useState(false);
+  const [sentGiftIdHere, setSentGiftIdHere] = useState<string | null>(null);
+  const hasSentGiftHere = Boolean(sentGiftIdHere);
 
   // Owned access codes cached in state for immediate owner mode recognition
   const [ownedTrees, setOwnedTrees] = useState<StoredOwnedTree[]>(() => getOwnedTrees());
@@ -172,7 +173,7 @@ function NochebuenaApp() {
 
     setTreeLoading(true);
     setTreeNotFound(false);
-    setHasSentGiftHere(Boolean(getSentGiftForTree(activeTreeId)));
+    setSentGiftIdHere(getSentGiftForTree(activeTreeId)?.giftId ?? null);
 
     const unsubTree = subscribeToTree(
       activeTreeId,
@@ -362,7 +363,7 @@ function NochebuenaApp() {
       const created = await addGiftToTree(activeTreeId, giftDraft);
       soundEngine.playGiftPlaced();
       setGifts((prev) => (prev.some((g) => g.id === created.id) ? prev : [...prev, created]));
-      setHasSentGiftHere(true);
+      setSentGiftIdHere(created.id);
       setDonationAfterGift(true);
       setOverlay('donation');
     } catch {
@@ -387,7 +388,7 @@ function NochebuenaApp() {
         if (activeTreeId === DEMO_TREE_ID && stored) {
           setGifts((prev) => prev.filter((g) => g.id !== stored.giftId));
         }
-        setHasSentGiftHere(false);
+        setSentGiftIdHere(null);
       }
     } catch {
       // Handled gracefully
@@ -697,9 +698,14 @@ function NochebuenaApp() {
                     className="mt-2.5 flex gap-2 overflow-x-auto pb-1 no-scrollbar"
                     aria-label={lang === 'es' ? 'Regalos bajo el árbol' : 'Gifts under the tree'}
                   >
-                    {gifts.map((gift) => {
+                    {gifts.map((gift, index) => {
                       const boxHex = getSwatchHex(BOX_COLORS, gift.boxColor, '#A42E22');
                       const ribbonHex = getSwatchHex(RIBBON_COLORS, gift.ribbonColor, '#B99752');
+                      const chipLabel = getGiftDisplayLabel(gift.senderName, index, {
+                        isOwner,
+                        isOwnSentGift: sentGiftIdHere === gift.id,
+                        lang,
+                      });
                       return (
                         <button
                           key={gift.id}
@@ -726,9 +732,9 @@ function NochebuenaApp() {
                             />
                           </span>
                           <span className="max-w-[110px] truncate text-[12px] font-medium">
-                            {gift.senderName}
+                            {chipLabel}
                           </span>
-                          {unlockStatus.isUnlocked && (isOwner || activeTree.id === DEMO_TREE_ID) ? (
+                          {unlockStatus.isUnlocked && isOwner ? (
                             <Sparkles className="h-3 w-3 shrink-0 text-[#D4A039]" />
                           ) : (
                             <Lock className={`h-3 w-3 shrink-0 opacity-65 ${secondaryTextClass}`} />
@@ -955,7 +961,8 @@ function NochebuenaApp() {
         <GiftDetailModal
           gift={selectedGift}
           ownerName={activeTree.ownerName}
-          isOwner={isOwner || activeTree.id === DEMO_TREE_ID}
+          isOwner={isOwner}
+          isOwnSentGift={sentGiftIdHere === selectedGift.id}
           unlockStatus={unlockStatus}
           lang={lang}
           onClose={() => setSelectedGift(null)}

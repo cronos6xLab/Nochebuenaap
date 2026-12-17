@@ -7,6 +7,7 @@ import {
   describeGiftBox,
   generateAccessCode,
   generateTreeId,
+  getGiftDisplayLabel,
   getUnlockStatus,
   isValidAccessCodeFormat,
   isValidEntityId,
@@ -109,4 +110,23 @@ test('share URLs and gift description formatting work cleanly', () => {
 
   const bagDesc = describeGiftBox('bag', 'matte', 'wax', 'brass', 'es');
   assert.equal(bagDesc, 'Bolsa mate color lacre, asas latón');
+});
+
+test('gift display label hides sender names from visitors but shows them to tree owners', () => {
+  assert.equal(
+    getGiftDisplayLabel('Carlos', 0, { isOwner: false, isOwnSentGift: false, lang: 'es' }),
+    'Regalo #1'
+  );
+  assert.equal(
+    getGiftDisplayLabel('Carlos', 2, { isOwner: false, isOwnSentGift: false, lang: 'en' }),
+    'Gift #3'
+  );
+  assert.equal(
+    getGiftDisplayLabel('Carlos', 0, { isOwner: false, isOwnSentGift: true, lang: 'es' }),
+    'Tu regalo'
+  );
+  assert.equal(
+    getGiftDisplayLabel('Carlos', 0, { isOwner: true, isOwnSentGift: false, lang: 'es' }),
+    'Carlos'
+  );
 });

@@ -382,6 +382,20 @@ export function describeGiftBox(
   return `${shapeLabel} ${finishLabel} box in ${colorLabel}, ${ribbonLabel} ribbon`;
 }
 
+export function getGiftDisplayLabel(
+  senderName: string,
+  index: number,
+  options: { isOwner: boolean; isOwnSentGift?: boolean; lang: Language }
+): string {
+  if (options.isOwner) {
+    return senderName;
+  }
+  if (options.isOwnSentGift) {
+    return options.lang === 'es' ? 'Tu regalo' : 'Your gift';
+  }
+  return options.lang === 'es' ? `Regalo #${index + 1}` : `Gift #${index + 1}`;
+}
+
 export function formatCreatedDate(ms: number, lang: Language): string {
   const date = new Date(ms);
   return new Intl.DateTimeFormat(lang === 'es' ? 'es-ES' : 'en-US', {
