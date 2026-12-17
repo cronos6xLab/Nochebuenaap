@@ -331,6 +331,13 @@ export function describeGiftBox(
   const colorLabel = BOX_COLORS.find((c) => c.id === boxColor)?.[lang].toLowerCase() ?? boxColor;
   const ribbonLabel = RIBBON_COLORS.find((r) => r.id === ribbonColor)?.[lang].toLowerCase() ?? ribbonColor;
 
+  if (shape === 'bag') {
+    if (lang === 'es') {
+      return `Bolsa ${finishLabel} color ${colorLabel}, asas ${ribbonLabel}`;
+    }
+    return `${finishLabel} gift bag in ${colorLabel}, ${ribbonLabel} handles`;
+  }
+
   if (lang === 'es') {
     return `Caja ${shapeLabel.toLowerCase()} ${finishLabel} color ${colorLabel}, lazo ${ribbonLabel}`;
   }

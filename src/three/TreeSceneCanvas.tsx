@@ -14,12 +14,14 @@ import { buildTreeAssembly, type BuiltTreeRig } from './treeBuilder';
 import { disposeCachedTextures, getSnowflakeTexture } from './textures';
 
 export type CameraFramingMode = 'landing' | 'tree' | 'sheet';
+export type EditorFocusArea = 'full' | 'topper' | 'lights' | 'base';
 
 export interface TreeSceneCanvasProps {
   config: TreeConfig;
   gifts: GiftRecord[];
   previewGift?: GiftDraft | null;
   framingMode: CameraFramingMode;
+  editorFocus?: EditorFocusArea;
   onGiftClick?: (gift: GiftRecord) => void;
 }
 
@@ -62,6 +64,7 @@ export function TreeSceneCanvas({
   gifts,
   previewGift,
   framingMode,
+  editorFocus = 'full',
   onGiftClick,
 }: TreeSceneCanvasProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -72,12 +75,14 @@ export function TreeSceneCanvas({
   const giftsRef = useRef(gifts);
   const previewGiftRef = useRef(previewGift);
   const framingModeRef = useRef<CameraFramingMode>(framingMode);
+  const editorFocusRef = useRef<EditorFocusArea>(editorFocus);
   const onGiftClickRef = useRef(onGiftClick);
 
   configRef.current = config;
   giftsRef.current = gifts;
   previewGiftRef.current = previewGift;
   framingModeRef.current = framingMode;
+  editorFocusRef.current = editorFocus;
   onGiftClickRef.current = onGiftClick;
 
   // Imperative rebuild hooks set by the single mount useEffect
@@ -132,8 +137,8 @@ export function TreeSceneCanvas({
     controls.enablePan = false;
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.06;
-    controls.minDistance = 4.8;
-    controls.maxDistance = 18.5;
+    controls.minDistance = 4.6;
+    controls.maxDistance = 22.0;
     controls.minPolarAngle = Math.PI * 0.16;
     controls.maxPolarAngle = Math.PI * 0.49;
     controls.target.set(0, 1.98, 0);
@@ -261,24 +266,39 @@ export function TreeSceneCanvas({
     const syncCameraTargets = () => {
       const isNarrow = (container.clientWidth || window.innerWidth) < 768;
       const mode = framingModeRef.current;
+      const focus = editorFocusRef.current;
       const hasPreview = Boolean(previewGiftRef.current);
 
       if (mode === 'sheet') {
-        // Elevate tree neatly in upper viewport band above the bottom customizer/gift drawer
-        _targetControlsTarget.set(0, isNarrow ? -0.22 : 0.08, 0);
-        _targetCameraPos.set(
-          0,
-          2.35,
-          hasPreview ? (isNarrow ? 15.0 : 14.0) : isNarrow ? 15.6 : 14.8
-        );
+        if (hasPreview) {
+          // Focus prominently on the floating gift preview above the gift composer sheet
+          _targetControlsTarget.set(0, isNarrow ? 0.12 : 0.3, 0);
+          _targetCameraPos.set(0, 2.35, isNarrow ? 14.4 : 13.4);
+        } else if (focus === 'topper') {
+          // Zoom smoothly onto the sculpted topper crown
+          _targetControlsTarget.set(0, isNarrow ? 2.25 : 2.55, 0);
+          _targetCameraPos.set(0, isNarrow ? 3.25 : 3.4, isNarrow ? 8.8 : 7.6);
+        } else if (focus === 'lights') {
+          // Zoom smoothly onto the mid-body foliage, glowing lights, and ornaments
+          _targetControlsTarget.set(0, isNarrow ? 0.95 : 1.25, 0);
+          _targetCameraPos.set(0, isNarrow ? 2.25 : 2.35, isNarrow ? 10.8 : 9.6);
+        } else if (focus === 'base') {
+          // Zoom smoothly down onto the pedestal texture and trunk base
+          _targetControlsTarget.set(0, isNarrow ? -0.68 : -0.4, 0);
+          _targetCameraPos.set(0, isNarrow ? 1.7 : 1.85, isNarrow ? 11.4 : 10.0);
+        } else {
+          // Pulled slightly further back so the full tree, pedestal, gifts, and weather shine cleanly above the drawer
+          _targetControlsTarget.set(0, isNarrow ? -0.18 : 0.05, 0);
+          _targetCameraPos.set(0, 2.45, isNarrow ? 17.6 : 16.4);
+        }
       } else if (mode === 'tree') {
         // Frame tree & all gifts comfortably above the bottom tree info card
         _targetControlsTarget.set(0, isNarrow ? 0.62 : 1.0, 0);
         _targetCameraPos.set(0, isNarrow ? 2.4 : 2.45, isNarrow ? 12.6 : 11.0);
       } else {
         // Landing hero framing: full tree + pedestal centered between headline and CTA cluster
-        _targetControlsTarget.set(0, isNarrow ? 1.96 : 1.98, 0);
-        _targetCameraPos.set(0, isNarrow ? 2.5 : 2.55, isNarrow ? 13.0 : 11.8);
+        _targetControlsTarget.set(0, isNarrow ? 1.96 : 1.92, 0);
+        _targetCameraPos.set(0, isNarrow ? 2.5 : 2.55, isNarrow ? 13.0 : 12.2);
       }
       cameraLerpActive = true;
     };
@@ -405,8 +425,8 @@ export function TreeSceneCanvas({
         maxAnisotropy,
         false
       );
-      previewMesh.scale.setScalar(1.65);
-      previewMesh.position.set(0, 1.52, 2.55);
+      previewMesh.scale.setScalar(1.75);
+      previewMesh.position.set(0, 1.68, 2.65);
       previewHolder.add(previewMesh);
     };
 
@@ -598,11 +618,13 @@ export function TreeSceneCanvas({
         g.position.y = THREE.MathUtils.damp(g.position.y, targetY, 10, dt);
       }
 
-      // Live floating preview gift animation (matches reference composer screenshots!)
+      // Live floating preview gift animation (slight tilt catches glossy specular sheen clearly)
       if (previewHolder.children.length > 0) {
         const previewObj = previewHolder.children[0];
-        previewObj.rotation.y = elapsed * 0.65;
-        previewObj.position.y = 1.52 + Math.sin(elapsed * 2.1) * 0.065;
+        previewObj.rotation.y = 0.42 + elapsed * 0.65;
+        previewObj.rotation.x = 0.16;
+        previewObj.rotation.z = -0.05;
+        previewObj.position.y = 1.68 + Math.sin(elapsed * 2.1) * 0.065;
       }
 
       // Weather particle animation (snow / blizzard / gold sparkles)
@@ -696,7 +718,7 @@ export function TreeSceneCanvas({
   useEffect(() => {
     rebuildPreviewRef.current?.();
     updateCameraFramingRef.current?.();
-  }, [previewGift, framingMode]);
+  }, [previewGift, framingMode, editorFocus]);
 
   const theme = ENVIRONMENT_THEMES[config.environment] ?? ENVIRONMENT_THEMES.studio;
 
@@ -707,6 +729,7 @@ export function TreeSceneCanvas({
       data-testid="tree-canvas-container"
       data-style={config.style}
       data-topper={config.topper}
+      data-focus={editorFocus}
       data-environment={config.environment}
       data-weather={config.weather}
       data-gifts-count={gifts.length}

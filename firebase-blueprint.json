@@ -67,7 +67,7 @@
         "treeId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
         "senderName": { "type": "string", "minLength": 1, "maxLength": 60 },
         "message": { "type": "string", "minLength": 1, "maxLength": 400 },
-        "shape": { "type": "string", "enum": ["cube", "tall", "flat", "hatbox"] },
+        "shape": { "type": "string", "enum": ["cube", "tall", "flat", "hatbox", "bag"] },
         "finish": {
           "type": "string",
           "enum": ["matte", "glossy", "metallic", "holographic", "dots", "stripes", "stars"]

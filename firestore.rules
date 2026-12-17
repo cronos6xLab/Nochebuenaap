@@ -59,7 +59,7 @@ service cloud.firestore {
     }
 
     function isValidGiftShape(val) {
-      return val is string && val in ['cube', 'tall', 'flat', 'hatbox'];
+      return val is string && val in ['cube', 'tall', 'flat', 'hatbox', 'bag'];
     }
 
     function isValidGiftFinish(val) {

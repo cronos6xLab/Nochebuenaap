@@ -39,7 +39,7 @@ import {
 } from './services/treeRepository';
 import { formatCreatedDate, getUnlockStatus } from './utils/treeLogic';
 import { soundEngine } from './utils/soundEngine';
-import { TreeSceneCanvas } from './three/TreeSceneCanvas';
+import { TreeSceneCanvas, type EditorFocusArea } from './three/TreeSceneCanvas';
 import { TopBar } from './components/TopBar';
 import { TreeCustomizerSheet } from './components/TreeCustomizerSheet';
 import { GiftComposerSheet } from './components/GiftComposerSheet';
@@ -66,8 +66,9 @@ function readUrlParams(): { treeId: string | null; previewOpen: boolean; autosta
     return { treeId: null, previewOpen: false, autostart: false };
   }
   const params = new URLSearchParams(window.location.search);
+  const rawTreeId = params.get('tree');
   return {
-    treeId: params.get('tree'),
+    treeId: rawTreeId === 'demo-paola' ? DEMO_TREE_ID : rawTreeId,
     previewOpen: params.get('previewOpen') === '1',
     autostart: params.get('autostart') === '1',
   };
@@ -123,6 +124,7 @@ function NochebuenaApp() {
   // Draft state for tree creation/editing
   const [draftOwnerName, setDraftOwnerName] = useState('');
   const [draftTreeConfig, setDraftTreeConfig] = useState<TreeConfig>(DEFAULT_TREE_CONFIG);
+  const [editorFocus, setEditorFocus] = useState<EditorFocusArea>('full');
   const [savingTree, setSavingTree] = useState(false);
   const [treeFormError, setTreeFormError] = useState<string | null>(null);
 
@@ -260,6 +262,7 @@ function NochebuenaApp() {
     soundEngine.playSoftClick();
     setDraftOwnerName('');
     setDraftTreeConfig(DEFAULT_TREE_CONFIG);
+    setEditorFocus('full');
     setTreeFormError(null);
     setOverlay('create');
   }, []);
@@ -278,6 +281,7 @@ function NochebuenaApp() {
       environment: activeTree.environment,
       weather: activeTree.weather,
     });
+    setEditorFocus('full');
     setTreeFormError(null);
     setOverlay('customize');
   }, [activeTree]);
@@ -457,6 +461,7 @@ function NochebuenaApp() {
         gifts={sceneGifts}
         previewGift={overlay === 'leaveGift' ? giftDraft : null}
         framingMode={framingMode}
+        editorFocus={overlay === 'create' || overlay === 'customize' ? editorFocus : 'full'}
         onGiftClick={handleGift3DClick}
       />
 
@@ -788,6 +793,7 @@ function NochebuenaApp() {
           lang={lang}
           ownerName={draftOwnerName}
           config={draftTreeConfig}
+          editorFocus={editorFocus}
           saving={savingTree}
           errorMessage={treeFormError}
           onChangeName={setDraftOwnerName}
@@ -795,9 +801,11 @@ function NochebuenaApp() {
             soundEngine.playSoftClick();
             setDraftTreeConfig((prev) => ({ ...prev, ...patch }));
           }}
+          onChangeFocus={setEditorFocus}
           onSubmit={() => void handleSubmitTree()}
           onClose={() => {
             soundEngine.playSoftClick();
+            setEditorFocus('full');
             setOverlay('none');
           }}
         />

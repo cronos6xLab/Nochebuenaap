@@ -25,7 +25,7 @@ export type EnvironmentId = 'studio' | 'night' | 'sunset' | 'aurora' | 'cabin';
 
 export type WeatherId = 'none' | 'snow' | 'blizzard' | 'sparkles';
 
-export type GiftShapeId = 'cube' | 'tall' | 'flat' | 'hatbox';
+export type GiftShapeId = 'cube' | 'tall' | 'flat' | 'hatbox' | 'bag';
 
 export type GiftFinishId =
   | 'matte'
@@ -296,6 +296,7 @@ export const GIFT_SHAPES: { id: GiftShapeId; es: string; en: string }[] = [
   { id: 'tall', es: 'Alta', en: 'Tall' },
   { id: 'flat', es: 'Plana', en: 'Flat' },
   { id: 'hatbox', es: 'Sombrerera', en: 'Hatbox' },
+  { id: 'bag', es: 'Bolsa', en: 'Gift Bag' },
 ];
 
 export const GIFT_FINISHES: {
@@ -367,8 +368,8 @@ export const HERO_SHOWCASE_GIFTS: GiftRecord[] = [
     treeId: 'hero',
     senderName: 'Camila',
     message: 'Gracias por estar siempre. ¡Feliz Nochebuena!',
-    shape: 'tall',
-    finish: 'glossy',
+    shape: 'bag',
+    finish: 'matte',
     boxColor: 'sage',
     ribbonColor: 'cream',
     createdAtMs: 1765900200000,
@@ -408,11 +409,11 @@ export const HERO_SHOWCASE_GIFTS: GiftRecord[] = [
   },
 ];
 
-export const DEMO_TREE_ID = 'demo-paola';
+export const DEMO_TREE_ID = 'demo-cronos';
 
 export const DEMO_TREE_RECORD: TreeRecord = {
   id: DEMO_TREE_ID,
-  ownerName: 'Paola Falcón',
+  ownerName: 'Cronos',
   style: 'ceramic',
   treeColor: 'pine',
   topper: 'star',
@@ -431,8 +432,8 @@ export const DEMO_TREE_GIFTS: GiftRecord[] = [
   {
     id: 'demo-gift-1',
     treeId: DEMO_TREE_ID,
-    senderName: 'Cronos',
-    message: '¡Feliz Navidad, Paola! Gracias por inspirar tantos proyectos bonitos este año.',
+    senderName: 'Sofía',
+    message: '¡Feliz Navidad, Cronos! Gracias por crear apps tan bonitas y gratis para todos.',
     shape: 'tall',
     finish: 'dots',
     boxColor: 'navy',
@@ -455,10 +456,10 @@ export const DEMO_TREE_GIFTS: GiftRecord[] = [
     treeId: DEMO_TREE_ID,
     senderName: 'Andrés',
     message: 'No importa la distancia, siempre celebramos contigo. ¡Felices fiestas!',
-    shape: 'tall',
-    finish: 'stripes',
-    boxColor: 'pine',
-    ribbonColor: 'silver',
+    shape: 'bag',
+    finish: 'matte',
+    boxColor: 'wax',
+    ribbonColor: 'brass',
     createdAtMs: new Date('2026-12-16T15:00:00Z').getTime(),
   },
   {

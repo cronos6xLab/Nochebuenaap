@@ -48,6 +48,15 @@ function BoxShapeGlyph({ id }: { id: GiftShapeId }) {
       </svg>
     );
   }
+  if (id === 'bag') {
+    return (
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <path d="M6 8h12l1 12H5L6 8z" />
+        <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+        <path d="M6.5 11.5h11" />
+      </svg>
+    );
+  }
   // Hatbox cylinder
   return (
     <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.5">
@@ -106,14 +115,14 @@ export function GiftComposerSheet({
     >
       <form
         onSubmit={handleSubmit}
-        className="flex max-h-[56vh] sm:max-h-[53vh] w-full max-w-[540px] flex-col rounded-t-[28px] border border-[#17211B]/10 bg-[#F6F6F2] text-[#17211B] shadow-[0_-12px_40px_rgba(16,24,18,0.14)]"
+        className="flex max-h-[56vh] sm:max-h-[53vh] w-full max-w-[540px] flex-col rounded-t-[26px] border border-[#17211B]/10 bg-[#F6F6F2] text-[#17211B] shadow-[0_-12px_40px_rgba(16,24,18,0.14)]"
       >
         {/* Header */}
-        <div className="shrink-0 px-6 pt-3 pb-2.5">
-          <div className="mx-auto mb-3 h-1 w-11 rounded-full bg-[#17211B]/18" />
-          <div className="flex items-start justify-between gap-4">
+        <div className="shrink-0 px-4 pt-2.5 pb-2 sm:px-6 sm:pt-3">
+          <div className="mx-auto mb-2.5 h-1 w-11 rounded-full bg-[#17211B]/18" />
+          <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="font-editorial text-[27px] leading-tight font-medium tracking-tight text-[#17211B] truncate">
+              <h2 className="font-editorial text-[25px] leading-tight font-medium tracking-tight text-[#17211B] truncate sm:text-[27px]">
                 {step === 1
                   ? lang === 'es'
                     ? `Un regalo para ${ownerName}`
@@ -122,11 +131,11 @@ export function GiftComposerSheet({
                     ? 'Tu mensaje'
                     : 'Your message'}
               </h2>
-              <p className="mt-0.5 text-[13px] text-[#5B645D]">
+              <p className="mt-0.5 text-[12px] text-[#5B645D]">
                 {step === 1
                   ? lang === 'es'
-                    ? 'Elige la caja'
-                    : 'Choose the gift box'
+                    ? 'Elige el estilo y acabado de tu regalo'
+                    : 'Choose the shape and finish'
                   : boxSummary}
               </p>
             </div>
@@ -142,7 +151,7 @@ export function GiftComposerSheet({
         </div>
 
         {/* Scrollable Content */}
-        <div className="custom-scroll flex-1 space-y-5 overflow-y-auto px-6 py-2">
+        <div className="custom-scroll flex-1 space-y-5 overflow-y-auto px-4 py-2 sm:px-6">
           {step === 1 ? (
             <>
               {/* Box Shape */}
@@ -150,7 +159,7 @@ export function GiftComposerSheet({
                 <div className="mb-2 text-[13px] font-medium text-[#2A352E]">
                   {lang === 'es' ? 'Forma' : 'Shape'}
                 </div>
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
                   {GIFT_SHAPES.map((s) => {
                     const active = draft.shape === s.id;
                     return (
@@ -158,7 +167,7 @@ export function GiftComposerSheet({
                         key={s.id}
                         type="button"
                         onClick={() => onChangeDraft({ shape: s.id })}
-                        className={`flex flex-col items-center justify-center gap-1.5 rounded-xl py-3 transition-colors cursor-pointer ${
+                        className={`flex min-h-[56px] flex-col items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#141D18] text-[#F6F6F2]'
                             : 'bg-[#E9E8E1] text-[#222B25] hover:bg-[#E1E0D8]'
@@ -239,11 +248,17 @@ export function GiftComposerSheet({
                 </div>
               </div>
 
-              {/* Ribbon Color */}
+              {/* Ribbon / Bag Handles Color */}
               <div className="pb-1">
                 <div className="mb-2.5 flex items-center gap-2 text-[13px]">
                   <span className="font-medium text-[#2A352E]">
-                    {lang === 'es' ? 'Lazo' : 'Ribbon'}
+                    {draft.shape === 'bag'
+                      ? lang === 'es'
+                        ? 'Asas y detalle'
+                        : 'Handles & trim'
+                      : lang === 'es'
+                        ? 'Lazo'
+                        : 'Ribbon'}
                   </span>
                   <span className="text-[#6B746D]">{selectedRibbonLabel}</span>
                 </div>
@@ -341,7 +356,7 @@ export function GiftComposerSheet({
         </div>
 
         {/* Footer Buttons */}
-        <div className="shrink-0 border-t border-[#17211B]/8 bg-[#F6F6F2] px-6 py-4">
+        <div className="shrink-0 border-t border-[#17211B]/8 bg-[#F6F6F2] px-4 py-3 sm:px-6">
           {step === 1 ? (
             <button
               type="submit"

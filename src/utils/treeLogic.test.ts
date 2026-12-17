@@ -60,7 +60,7 @@ test('December 25 unlock countdown logic behaves accurately before, on, and afte
 
 test('tree owner name and gift draft validation enforce schema constraints', () => {
   assert.equal(validateTreeOwnerName('', 'es').valid, false);
-  assert.equal(validateTreeOwnerName('Paola', 'es').valid, true);
+  assert.equal(validateTreeOwnerName('Cronos', 'es').valid, true);
   assert.equal(validateTreeOwnerName('A'.repeat(61), 'es').valid, false);
 
   assert.equal(validateGiftDraft({ ...DEFAULT_GIFT_DRAFT, senderName: '', message: 'Hola' }, 'es').valid, false);
@@ -87,12 +87,15 @@ test('gift placement keeps all gifts outside the trunk radius and distinct', () 
 });
 
 test('share URLs and gift description formatting work cleanly', () => {
-  const url = buildTreeShareUrl('https://nochebuena.app/', 'paola-123');
-  assert.equal(url, 'https://nochebuena.app/?tree=paola-123');
-  const social = buildSocialShareLinks(url, 'Paola', 'es');
+  const url = buildTreeShareUrl('https://nochebuena.app/', 'cronos-123');
+  assert.equal(url, 'https://nochebuena.app/?tree=cronos-123');
+  const social = buildSocialShareLinks(url, 'Cronos', 'es');
   assert.ok(social.whatsapp.includes(encodeURIComponent(url)));
   assert.ok(social.twitter.includes(encodeURIComponent(url)));
 
   const desc = describeGiftBox('flat', 'glossy', 'plum', 'rose', 'es');
   assert.equal(desc, 'Caja plana brillante color morado, lazo rosa');
+
+  const bagDesc = describeGiftBox('bag', 'matte', 'wax', 'brass', 'es');
+  assert.equal(bagDesc, 'Bolsa mate color lacre, asas latón');
 });

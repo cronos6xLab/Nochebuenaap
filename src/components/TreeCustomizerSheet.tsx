@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import {
   Box,
+  ChevronDown,
+  ChevronUp,
   CloudSnow,
   Flower2,
   Heart,
+  Maximize2,
   Moon,
   Sparkles,
   Star,
@@ -24,6 +27,7 @@ import {
   type TopperId,
   type TreeConfig,
 } from '../types/tree';
+import type { EditorFocusArea } from '../three/TreeSceneCanvas';
 import { validateTreeOwnerName } from '../utils/treeLogic';
 
 interface TreeCustomizerSheetProps {
@@ -31,10 +35,12 @@ interface TreeCustomizerSheetProps {
   lang: Language;
   ownerName: string;
   config: TreeConfig;
+  editorFocus: EditorFocusArea;
   saving: boolean;
   errorMessage?: string | null;
   onChangeName: (name: string) => void;
   onChangeConfig: (patch: Partial<TreeConfig>) => void;
+  onChangeFocus: (focus: EditorFocusArea) => void;
   onSubmit: () => void;
   onClose: () => void;
 }
@@ -46,7 +52,6 @@ function TopperGlyph({ id }: { id: TopperId }) {
   if (id === 'heart') return <Heart className="h-5 w-5" strokeWidth={1.6} />;
   if (id === 'moon') return <Moon className="h-5 w-5" strokeWidth={1.6} />;
   if (id === 'flower') return <Flower2 className="h-5 w-5" strokeWidth={1.6} />;
-  // Diamond / Rombo custom geometric SVG matching reference
   return (
     <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6">
       <polygon points="12,3 17,12 12,21 7,12" />
@@ -81,14 +86,17 @@ export function TreeCustomizerSheet({
   lang,
   ownerName,
   config,
+  editorFocus,
   saving,
   errorMessage,
   onChangeName,
   onChangeConfig,
+  onChangeFocus,
   onSubmit,
   onClose,
 }: TreeCustomizerSheetProps) {
   const [activeTab, setActiveTab] = useState<CustomizerTab>('tree');
+  const [expanded, setExpanded] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
   const selectedColorLabel = getSwatchLabel(TREE_COLORS, config.treeColor, lang);
@@ -104,12 +112,22 @@ export function TreeCustomizerSheet({
   const selectedWeatherLabel =
     WEATHER_OPTIONS.find((w) => w.id === config.weather)?.[lang] ?? config.weather;
 
+  const handleTabChange = (tab: CustomizerTab) => {
+    setActiveTab(tab);
+    if (tab === 'decor') {
+      onChangeFocus('lights');
+    } else {
+      onChangeFocus('full');
+    }
+  };
+
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const check = validateTreeOwnerName(ownerName, lang);
     if (!check.valid) {
       setLocalError(check.error ?? null);
       setActiveTab('tree');
+      onChangeFocus('full');
       return;
     }
     setLocalError(null);
@@ -119,23 +137,84 @@ export function TreeCustomizerSheet({
   const envList: EnvironmentId[] = ['studio', 'night', 'sunset', 'aurora', 'cabin'];
   const displayedError = localError || errorMessage;
 
+  const focusHintLabel =
+    editorFocus === 'topper'
+      ? lang === 'es'
+        ? 'Zoom en remate'
+        : 'Zoomed on topper'
+      : editorFocus === 'lights'
+        ? lang === 'es'
+          ? 'Zoom en luces y esferas'
+          : 'Zoomed on lights & trim'
+        : editorFocus === 'base'
+          ? lang === 'es'
+            ? 'Zoom en la base'
+            : 'Zoomed on base'
+          : null;
+
   return (
     <div
-      className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-0 sm:px-4"
+      className="fixed inset-x-0 bottom-0 z-40 flex flex-col items-center px-0 sm:px-4"
       role="dialog"
       aria-modal="true"
       aria-label={mode === 'create' ? 'Crea tu árbol' : 'Personaliza tu árbol'}
     >
+      {/* Floating quick reset-zoom pill above drawer when zoomed into a detail area */}
+      {focusHintLabel && (
+        <div className="mb-2 flex w-full max-w-[540px] justify-end px-4 sm:px-0">
+          <button
+            type="button"
+            onClick={() => onChangeFocus('full')}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#17211B]/12 bg-[#F6F6F2]/94 px-3.5 py-1.5 text-[12px] font-medium text-[#17211B] shadow-md transition-colors hover:bg-[#FFFFFF] cursor-pointer"
+          >
+            <Maximize2 className="h-3.5 w-3.5 text-[#1A3124]" />
+            <span>
+              {focusHintLabel} · <strong>{lang === 'es' ? 'Ver árbol completo' : 'Full view'}</strong>
+            </span>
+          </button>
+        </div>
+      )}
+
       <form
         onSubmit={handleFormSubmit}
-        className="flex max-h-[56vh] sm:max-h-[53vh] w-full max-w-[540px] flex-col rounded-t-[28px] border border-[#17211B]/10 bg-[#F6F6F2] text-[#17211B] shadow-[0_-12px_40px_rgba(16,24,18,0.14)]"
+        className={`flex w-full max-w-[540px] flex-col rounded-t-[26px] border border-[#17211B]/10 bg-[#F6F6F2] text-[#17211B] shadow-[0_-12px_40px_rgba(16,24,18,0.14)] transition-[max-height] duration-200 ${
+          expanded ? 'max-h-[70vh]' : 'max-h-[55vh] sm:max-h-[52vh]'
+        }`}
       >
-        {/* Drag handle & Header */}
-        <div className="shrink-0 px-6 pt-3 pb-3">
-          <div className="mx-auto mb-3 h-1 w-11 rounded-full bg-[#17211B]/18" />
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 className="font-editorial text-[28px] leading-tight font-medium tracking-tight text-[#17211B]">
+        {/* Compact Header & Expand Handle */}
+        <div className="shrink-0 px-4 pt-2 pb-2.5 sm:px-6 sm:pt-2.5">
+          <div className="mb-1.5 flex items-center justify-center">
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              aria-label={
+                expanded
+                  ? lang === 'es'
+                    ? 'Reducir panel'
+                    : 'Collapse panel'
+                  : lang === 'es'
+                    ? 'Ampliar panel'
+                    : 'Expand panel'
+              }
+              className="flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-medium text-[#5B645D] transition-colors hover:bg-[#17211B]/6 cursor-pointer"
+            >
+              {expanded ? (
+                <>
+                  <ChevronDown className="h-3.5 w-3.5" />
+                  <span>{lang === 'es' ? 'Ver más árbol' : 'Show more tree'}</span>
+                </>
+              ) : (
+                <>
+                  <ChevronUp className="h-3.5 w-3.5" />
+                  <span>{lang === 'es' ? 'Ampliar opciones' : 'Expand options'}</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="font-editorial text-[24px] leading-tight font-medium tracking-tight text-[#17211B] sm:text-[27px]">
                 {mode === 'create'
                   ? lang === 'es'
                     ? 'Crea tu árbol'
@@ -144,36 +223,36 @@ export function TreeCustomizerSheet({
                     ? 'Personaliza tu árbol'
                     : 'Customize your tree'}
               </h2>
-              <p className="mt-0.5 text-[13px] text-[#5B645D]">
+              <p className="text-[12px] text-[#5B645D]">
                 {lang === 'es'
-                  ? 'Elige cómo se ve. Lo puedes cambiar cuando quieras.'
-                  : 'Choose how it looks. You can change it anytime.'}
+                  ? 'Elige cada detalle. Puedes cambiarlo cuando quieras.'
+                  : 'Pick every detail. You can change it anytime.'}
               </p>
             </div>
             <button
               type="button"
               onClick={onClose}
               aria-label={lang === 'es' ? 'Cerrar' : 'Close'}
-              className="flex h-9 w-9 items-center justify-center rounded-full text-[#3D4740] transition-colors hover:bg-[#17211B]/8 cursor-pointer"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#3D4740] transition-colors hover:bg-[#17211B]/8 cursor-pointer"
             >
               <X className="h-5 w-5" strokeWidth={1.7} />
             </button>
           </div>
 
-          {/* Section Tabs */}
-          <div className="mt-3.5 grid grid-cols-3 gap-1 rounded-xl bg-[#EAE9E2] p-1">
+          {/* Section Tabs (Touch-friendly 38px+ height) */}
+          <div className="mt-2.5 grid grid-cols-3 gap-1 rounded-xl bg-[#EAE9E2] p-1">
             {(
               [
                 { id: 'tree', es: 'Árbol y estilo', en: 'Tree & Style' },
                 { id: 'decor', es: 'Luces y adornos', en: 'Lights & Trim' },
-                { id: 'scene', es: 'Fondo y clima', en: 'Scene & Base' },
+                { id: 'scene', es: 'Fondo y base', en: 'Scene & Base' },
               ] as const
             ).map((tab) => (
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`rounded-lg px-2 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                onClick={() => handleTabChange(tab.id)}
+                className={`min-h-[38px] rounded-lg px-2 py-2 text-[12px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
                   activeTab === tab.id
                     ? 'bg-[#141D18] text-[#F6F6F2]'
                     : 'text-[#4B554E] hover:text-[#17211B]'
@@ -185,8 +264,8 @@ export function TreeCustomizerSheet({
           </div>
         </div>
 
-        {/* Scrollable Content Body */}
-        <div className="custom-scroll flex-1 space-y-5 overflow-y-auto px-6 py-2">
+        {/* Scrollable Content Body — Generous Breathing Room */}
+        <div className="custom-scroll flex-1 space-y-5 overflow-y-auto px-4 py-2.5 sm:px-6">
           {activeTab === 'tree' && (
             <>
               {/* Owner Name */}
@@ -202,11 +281,12 @@ export function TreeCustomizerSheet({
                   type="text"
                   maxLength={60}
                   value={ownerName}
+                  onFocus={() => onChangeFocus('full')}
                   onChange={(e) => {
                     onChangeName(e.target.value);
                     if (localError) setLocalError(null);
                   }}
-                  placeholder={lang === 'es' ? 'Ej. Paola Falcón' : 'e.g. Clara Bennett'}
+                  placeholder={lang === 'es' ? 'Ej. Cronos' : 'e.g. Cronos'}
                   className="mt-1.5 w-full rounded-xl border border-[#17211B]/18 bg-[#F6F6F2] px-4 py-3 text-[15px] text-[#17211B] placeholder:text-[#8A928B] focus:border-[#1A3124] focus:outline-none"
                 />
               </div>
@@ -228,13 +308,14 @@ export function TreeCustomizerSheet({
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      onChangeFocus('full');
                       onChangeConfig({
                         style: 'ceramic',
                         baseStyle: config.baseStyle === 'minecraft' ? 'terrazzo' : config.baseStyle,
-                      })
-                    }
-                    className={`flex items-center gap-3 rounded-xl px-3.5 py-3 text-left transition-colors cursor-pointer ${
+                      });
+                    }}
+                    className={`flex min-h-[56px] items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
                       config.style === 'ceramic'
                         ? 'bg-[#141D18] text-[#F6F6F2]'
                         : 'bg-[#E9E8E1] text-[#222B25] hover:bg-[#E1E0D8]'
@@ -257,13 +338,14 @@ export function TreeCustomizerSheet({
 
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      onChangeFocus('full');
                       onChangeConfig({
                         style: 'minecraft',
                         baseStyle: 'minecraft',
-                      })
-                    }
-                    className={`flex items-center gap-3 rounded-xl px-3.5 py-3 text-left transition-colors cursor-pointer ${
+                      });
+                    }}
+                    className={`flex min-h-[56px] items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
                       config.style === 'minecraft'
                         ? 'bg-[#141D18] text-[#F6F6F2]'
                         : 'bg-[#E9E8E1] text-[#222B25] hover:bg-[#E1E0D8]'
@@ -288,18 +370,21 @@ export function TreeCustomizerSheet({
               <div>
                 <div className="mb-2.5 flex items-center gap-2 text-[13px]">
                   <span className="font-medium text-[#2A352E]">
-                    {lang === 'es' ? 'Esmalte' : 'Glaze'}
+                    {lang === 'es' ? 'Color del árbol' : 'Tree color'}
                   </span>
                   <span className="text-[#6B746D]">{selectedColorLabel}</span>
                 </div>
-                <div className="flex flex-wrap gap-2.5">
+                <div className="flex flex-wrap gap-3">
                   {TREE_COLORS.map((swatch) => {
                     const active = config.treeColor === swatch.id;
                     return (
                       <button
                         key={swatch.id}
                         type="button"
-                        onClick={() => onChangeConfig({ treeColor: swatch.id })}
+                        onClick={() => {
+                          onChangeFocus('full');
+                          onChangeConfig({ treeColor: swatch.id });
+                        }}
                         aria-label={swatch[lang]}
                         title={swatch[lang]}
                         className={`relative h-10 w-10 rounded-full transition-transform cursor-pointer ${
@@ -318,41 +403,57 @@ export function TreeCustomizerSheet({
                 </div>
               </div>
 
-              {/* Topper */}
+              {/* Topper (Zooms into the crown when selected!) */}
               <div>
-                <div className="mb-2 flex items-center gap-2 text-[13px]">
-                  <span className="font-medium text-[#2A352E]">
-                    {lang === 'es' ? 'Remate' : 'Topper'}
+                <div className="mb-2 flex items-center justify-between text-[13px]">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-[#2A352E]">
+                      {lang === 'es' ? 'Remate' : 'Topper'}
+                    </span>
+                    <span className="text-[#6B746D]">{selectedTopperLabel}</span>
+                  </div>
+                  <span className="text-[11px] text-[#727B74]">
+                    {lang === 'es' ? 'Acerca la punta' : 'Zooms to top'}
                   </span>
-                  <span className="text-[#6B746D]">{selectedTopperLabel}</span>
                 </div>
-                <div className="grid grid-cols-5 gap-2">
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
                   {TOPPER_OPTIONS.map((t) => {
                     const active = config.topper === t.id;
                     return (
                       <button
                         key={t.id}
                         type="button"
-                        onClick={() => onChangeConfig({ topper: t.id })}
-                        className={`flex flex-col items-center justify-center gap-1.5 rounded-xl py-3 transition-colors cursor-pointer ${
+                        onClick={() => {
+                          onChangeFocus('topper');
+                          onChangeConfig({ topper: t.id });
+                        }}
+                        className={`flex min-h-[56px] flex-col items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#141D18] text-[#F6F6F2]'
                             : 'bg-[#E9E8E1] text-[#222B25] hover:bg-[#E1E0D8]'
                         }`}
                       >
                         <TopperGlyph id={t.id} />
-                        <span className="text-[11px] font-medium whitespace-nowrap">{t[lang]}</span>
+                        <span className="text-[12px] font-medium whitespace-nowrap">{t[lang]}</span>
                       </button>
                     );
                   })}
                 </div>
               </div>
+
+              {mode === 'create' && (
+                <p className="rounded-xl bg-[#EAE9E2] px-3.5 py-2.5 text-[12px] leading-relaxed text-[#4F5951]">
+                  {lang === 'es'
+                    ? 'Sin cuenta ni contraseña. Al crear tu árbol te daremos un código de acceso para volver a abrirlo desde cualquier dispositivo.'
+                    : 'No account or password needed. We will give you a private access code to return from any device.'}
+                </p>
+              )}
             </>
           )}
 
           {activeTab === 'decor' && (
             <>
-              {/* Fairy Lights */}
+              {/* Fairy Lights (Zooms into branches) */}
               <div>
                 <div className="mb-2 flex items-center gap-2 text-[13px]">
                   <span className="font-medium text-[#2A352E]">
@@ -360,15 +461,18 @@ export function TreeCustomizerSheet({
                   </span>
                   <span className="text-[#6B746D]">{selectedLightsLabel}</span>
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                   {LIGHT_OPTIONS.map((opt) => {
                     const active = config.lights === opt.id;
                     return (
                       <button
                         key={opt.id}
                         type="button"
-                        onClick={() => onChangeConfig({ lights: opt.id })}
-                        className={`flex flex-col items-center justify-center gap-1.5 rounded-xl px-2 py-3 transition-colors cursor-pointer ${
+                        onClick={() => {
+                          onChangeFocus('lights');
+                          onChangeConfig({ lights: opt.id });
+                        }}
+                        className={`flex min-h-[60px] flex-col items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#141D18] text-[#F6F6F2]'
                             : 'bg-[#E9E8E1] text-[#222B25] hover:bg-[#E1E0D8]'
@@ -384,23 +488,26 @@ export function TreeCustomizerSheet({
                 </div>
               </div>
 
-              {/* Ornaments */}
-              <div>
+              {/* Ornaments (Zooms into branches) */}
+              <div className="pb-1">
                 <div className="mb-2 flex items-center gap-2 text-[13px]">
                   <span className="font-medium text-[#2A352E]">
                     {lang === 'es' ? 'Esferas y adornos' : 'Ornaments'}
                   </span>
                   <span className="text-[#6B746D]">{selectedOrnLabel}</span>
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   {ORNAMENT_OPTIONS.map((opt) => {
                     const active = config.ornaments === opt.id;
                     return (
                       <button
                         key={opt.id}
                         type="button"
-                        onClick={() => onChangeConfig({ ornaments: opt.id })}
-                        className={`flex items-center justify-between rounded-xl px-3.5 py-3 transition-colors cursor-pointer ${
+                        onClick={() => {
+                          onChangeFocus('lights');
+                          onChangeConfig({ ornaments: opt.id });
+                        }}
+                        className={`flex min-h-[48px] items-center justify-between rounded-xl px-3.5 py-3 transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#141D18] text-[#F6F6F2]'
                             : 'bg-[#E9E8E1] text-[#222B25] hover:bg-[#E1E0D8]'
@@ -428,7 +535,7 @@ export function TreeCustomizerSheet({
 
           {activeTab === 'scene' && (
             <>
-              {/* Environment / Day, Night, Sunset, Aurora, Cabin */}
+              {/* Environment / Day, Night, Sunset, Aurora, Cabin (Pulls back to full view) */}
               <div>
                 <div className="mb-2 flex items-center gap-2 text-[13px]">
                   <span className="font-medium text-[#2A352E]">
@@ -436,7 +543,7 @@ export function TreeCustomizerSheet({
                   </span>
                   <span className="text-[#6B746D]">{selectedEnvLabel}</span>
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   {envList.map((envId) => {
                     const env = ENVIRONMENT_THEMES[envId];
                     const active = config.environment === envId;
@@ -444,8 +551,11 @@ export function TreeCustomizerSheet({
                       <button
                         key={envId}
                         type="button"
-                        onClick={() => onChangeConfig({ environment: envId })}
-                        className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer ${
+                        onClick={() => {
+                          onChangeFocus('full');
+                          onChangeConfig({ environment: envId });
+                        }}
+                        className={`flex min-h-[48px] items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#141D18] text-[#F6F6F2]'
                             : 'bg-[#E9E8E1] text-[#222B25] hover:bg-[#E1E0D8]'
@@ -468,7 +578,7 @@ export function TreeCustomizerSheet({
                 </div>
               </div>
 
-              {/* Weather: Clear, Snowing, Blizzard, Gold Sparkles */}
+              {/* Weather: Clear, Snowing, Blizzard, Gold Sparkles (Full view) */}
               <div>
                 <div className="mb-2 flex items-center gap-2 text-[13px]">
                   <span className="font-medium text-[#2A352E]">
@@ -476,15 +586,18 @@ export function TreeCustomizerSheet({
                   </span>
                   <span className="text-[#6B746D]">{selectedWeatherLabel}</span>
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                   {WEATHER_OPTIONS.map((w) => {
                     const active = config.weather === w.id;
                     return (
                       <button
                         key={w.id}
                         type="button"
-                        onClick={() => onChangeConfig({ weather: w.id })}
-                        className={`flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-2.5 transition-colors cursor-pointer ${
+                        onClick={() => {
+                          onChangeFocus('full');
+                          onChangeConfig({ weather: w.id });
+                        }}
+                        className={`flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl px-2 py-2.5 transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#141D18] text-[#F6F6F2]'
                             : 'bg-[#E9E8E1] text-[#222B25] hover:bg-[#E1E0D8]'
@@ -497,30 +610,38 @@ export function TreeCustomizerSheet({
                         ) : (
                           <CloudSnow className="h-4 w-4" strokeWidth={1.7} />
                         )}
-                        <span className="text-[11px] font-medium whitespace-nowrap">{w[lang]}</span>
+                        <span className="text-[12px] font-medium whitespace-nowrap">{w[lang]}</span>
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Pedestal / Base */}
-              <div>
-                <div className="mb-2 flex items-center gap-2 text-[13px]">
-                  <span className="font-medium text-[#2A352E]">
-                    {lang === 'es' ? 'Base del árbol' : 'Tree Base'}
+              {/* Pedestal / Base (Zooms down to the pedestal!) */}
+              <div className="pb-1">
+                <div className="mb-2 flex items-center justify-between text-[13px]">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-[#2A352E]">
+                      {lang === 'es' ? 'Base del árbol' : 'Tree Base'}
+                    </span>
+                    <span className="text-[#6B746D]">{selectedBaseLabel}</span>
+                  </div>
+                  <span className="text-[11px] text-[#727B74]">
+                    {lang === 'es' ? 'Acerca la base' : 'Zooms to base'}
                   </span>
-                  <span className="text-[#6B746D]">{selectedBaseLabel}</span>
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   {BASE_OPTIONS.map((b) => {
                     const active = config.baseStyle === b.id;
                     return (
                       <button
                         key={b.id}
                         type="button"
-                        onClick={() => onChangeConfig({ baseStyle: b.id })}
-                        className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer ${
+                        onClick={() => {
+                          onChangeFocus('base');
+                          onChangeConfig({ baseStyle: b.id });
+                        }}
+                        className={`flex min-h-[48px] items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#141D18] text-[#F6F6F2]'
                             : 'bg-[#E9E8E1] text-[#222B25] hover:bg-[#E1E0D8]'
@@ -546,20 +667,12 @@ export function TreeCustomizerSheet({
           )}
         </div>
 
-        {/* Sticky Footer CTA */}
-        <div className="shrink-0 border-t border-[#17211B]/8 bg-[#F6F6F2] px-6 pt-3 pb-4">
-          {mode === 'create' && (
-            <p className="mb-3 rounded-xl bg-[#EAE9E2] px-3.5 py-2.5 text-[12px] leading-relaxed text-[#4F5951]">
-              {lang === 'es'
-                ? 'Sin cuenta ni contraseña. Al crear tu árbol te daremos un código de acceso para volver a abrirlo desde cualquier dispositivo.'
-                : 'No account or password needed. We will give you a private access code to return from any device.'}
-            </p>
-          )}
-
+        {/* Sleek Sticky Footer CTA (compact so options have maximum room on small screens) */}
+        <div className="shrink-0 border-t border-[#17211B]/8 bg-[#F6F6F2] px-4 py-3 sm:px-6">
           <button
             type="submit"
             disabled={saving}
-            className="w-full rounded-full bg-[#1A3124] px-6 py-3.5 text-[15px] font-semibold text-[#F6F6F2] transition-colors hover:bg-[#223F2F] disabled:opacity-60 cursor-pointer"
+            className="w-full rounded-full bg-[#1A3124] px-6 py-3 text-[15px] font-semibold text-[#F6F6F2] transition-colors hover:bg-[#223F2F] disabled:opacity-60 cursor-pointer"
           >
             {saving
               ? lang === 'es'
@@ -567,18 +680,12 @@ export function TreeCustomizerSheet({
                 : 'Saving your tree...'
               : mode === 'create'
                 ? lang === 'es'
-                  ? 'Crear mi árbol'
-                  : 'Create my tree'
+                  ? 'Crear mi árbol · Gratis'
+                  : 'Create my tree · Free'
                 : lang === 'es'
                   ? 'Guardar cambios'
                   : 'Save changes'}
           </button>
-
-          {mode === 'create' && (
-            <p className="mt-2 text-center text-[12px] text-[#6B746D]">
-              {lang === 'es' ? 'Gratis, sin crear cuenta.' : 'Free, no sign-up required.'}
-            </p>
-          )}
         </div>
       </form>
     </div>
