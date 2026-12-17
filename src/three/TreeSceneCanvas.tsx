@@ -23,6 +23,7 @@ export interface TreeSceneCanvasProps {
   previewGift?: GiftDraft | null;
   framingMode: CameraFramingMode;
   editorFocus?: EditorFocusArea;
+  captureRef?: { current: (() => string | null) | null };
   onGiftClick?: (gift: GiftRecord) => void;
 }
 
@@ -67,6 +68,7 @@ export function TreeSceneCanvas({
   previewGift,
   framingMode,
   editorFocus = 'full',
+  captureRef,
   onGiftClick,
 }: TreeSceneCanvasProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -78,6 +80,7 @@ export function TreeSceneCanvas({
   const previewGiftRef = useRef(previewGift);
   const framingModeRef = useRef<CameraFramingMode>(framingMode);
   const editorFocusRef = useRef<EditorFocusArea>(editorFocus);
+  const capturePropRef = useRef(captureRef);
   const onGiftClickRef = useRef(onGiftClick);
 
   configRef.current = config;
@@ -85,6 +88,7 @@ export function TreeSceneCanvas({
   previewGiftRef.current = previewGift;
   framingModeRef.current = framingMode;
   editorFocusRef.current = editorFocus;
+  capturePropRef.current = captureRef;
   onGiftClickRef.current = onGiftClick;
 
   // Imperative rebuild hooks set by the single mount useEffect
@@ -445,6 +449,35 @@ export function TreeSceneCanvas({
       syncCameraTargets();
     };
 
+    const captureSnapshot = (): string | null => {
+      if (disposed) return null;
+      const savedPos = camera.position.clone();
+      const savedTarget = controls.target.clone();
+      const savedTreeRot = treeHolder.rotation.y;
+      const savedGiftsRot = giftsHolder.rotation.y;
+      try {
+        treeHolder.rotation.y = 0;
+        giftsHolder.rotation.y = 0;
+        camera.position.set(0, 2.55, 11.4);
+        controls.target.set(0, 1.82, 0);
+        camera.lookAt(0, 1.82, 0);
+        renderer.render(scene, camera);
+        return renderer.domElement.toDataURL('image/png');
+      } catch {
+        return null;
+      } finally {
+        treeHolder.rotation.y = savedTreeRot;
+        giftsHolder.rotation.y = savedGiftsRot;
+        camera.position.copy(savedPos);
+        controls.target.copy(savedTarget);
+        controls.update();
+        renderer.render(scene, camera);
+      }
+    };
+    if (capturePropRef.current) {
+      capturePropRef.current.current = captureSnapshot;
+    }
+
     // Initial build
     rebuildTree();
     applyWeather();
@@ -677,6 +710,9 @@ export function TreeSceneCanvas({
 
     return () => {
       disposed = true;
+      if (capturePropRef.current) {
+        capturePropRef.current.current = null;
+      }
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       window.removeEventListener('resize', onResize);

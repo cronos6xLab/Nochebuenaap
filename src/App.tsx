@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Gift,
   Heart,
@@ -125,6 +125,7 @@ function NochebuenaApp() {
   const [justCreatedTree, setJustCreatedTree] = useState(false);
   const [donationAfterGift, setDonationAfterGift] = useState(false);
   const [selectedGift, setSelectedGift] = useState<GiftRecord | null>(null);
+  const captureTreeRef = useRef<(() => string | null) | null>(null);
 
   // Draft state for tree creation/editing
   const [draftOwnerName, setDraftOwnerName] = useState('');
@@ -473,6 +474,7 @@ function NochebuenaApp() {
         previewGift={overlay === 'leaveGift' ? giftDraft : null}
         framingMode={framingMode}
         editorFocus={overlay === 'create' || overlay === 'customize' ? editorFocus : 'full'}
+        captureRef={captureTreeRef}
         onGiftClick={handleGift3DClick}
       />
 
@@ -929,9 +931,11 @@ function NochebuenaApp() {
         <ShareTreeModal
           treeId={activeTree.id}
           ownerName={activeTree.ownerName}
+          environment={activeTree.environment}
           accessCode={currentOwnerEntry?.accessCode}
           justCreated={justCreatedTree}
           lang={lang}
+          onCaptureTreeSnapshot={() => captureTreeRef.current?.() ?? null}
           onClose={() => {
             setJustCreatedTree(false);
             setOverlay('none');

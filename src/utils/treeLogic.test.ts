@@ -17,6 +17,7 @@ import {
   validateTreeOwnerName,
 } from './treeLogic';
 import { DEFAULT_GIFT_DRAFT } from '../types/tree';
+import { buildStoryCopy, buildStoryFileName } from './storyCardGenerator';
 
 test('access code generation, normalization, and validation', () => {
   const code = generateAccessCode();
@@ -129,4 +130,16 @@ test('gift display label hides sender names from visitors but shows them to tree
     getGiftDisplayLabel('Carlos', 0, { isOwner: true, isOwnSentGift: false, lang: 'es' }),
     'Carlos'
   );
+});
+
+test('Instagram Story copy and file name helpers format cleanly', () => {
+  const esCopy = buildStoryCopy('Sofía', 'es');
+  assert.ok(esCopy.subtitle.includes('Sofía'));
+  assert.ok(esCopy.stickerGuideTop.includes('STICKER'));
+
+  const enCopy = buildStoryCopy('Cronos', 'en');
+  assert.ok(enCopy.subtitle.includes("Cronos's tree"));
+
+  assert.equal(buildStoryFileName('Sofía Muñoz'), 'historia-nochebuena-sofia-munoz.png');
+  assert.equal(buildStoryFileName('🎄'), 'historia-nochebuena-mi-arbol.png');
 });
