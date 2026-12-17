@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildSocialShareLinks,
+  buildTreeShareUrl,
+  computeGiftPlacement,
+  describeGiftBox,
+  generateAccessCode,
+  generateTreeId,
+  getUnlockStatus,
+  isValidAccessCodeFormat,
+  isValidEntityId,
+  normalizeAccessCode,
+  sha256Hex,
+  validateGiftDraft,
+  validateTreeOwnerName,
+} from './treeLogic';
+import { DEFAULT_GIFT_DRAFT } from '../types/tree';
+
+test('access code generation, normalization, and validation', () => {
+  const code = generateAccessCode();
+  assert.match(code, /^NOCHE-[A-Z0-9]{6}$/);
+  assert.equal(isValidAccessCodeFormat(code), true);
+  assert.equal(normalizeAccessCode('  noche-ab12cd  '), 'NOCHE-AB12CD');
+  assert.equal(isValidAccessCodeFormat('no'), false);
+});
+
+test('tree ID generator produces blueprint-compliant slugs', () => {
+  const id = generateTreeId('Sofía Muñoz-García');
+  assert.equal(isValidEntityId(id), true);
+  assert.match(id, /^[a-z0-9-]+$/);
+  const shortId = generateTreeId('🎄');
+  assert.equal(isValidEntityId(shortId), true);
+});
+
+test('sha256Hex returns deterministic 64-char lowercase hex hashes', async () => {
+  const h1 = await sha256Hex('NOCHE-7429AB');
+  const h2 = await sha256Hex('NOCHE-7429AB');
+  const h3 = await sha256Hex('NOCHE-7429AC');
+  assert.equal(h1.length, 64);
+  assert.match(h1, /^[a-f0-9]{64}$/);
+  assert.equal(h1, h2);
+  assert.notEqual(h1, h3);
+});
+
+test('December 25 unlock countdown logic behaves accurately before, on, and after Christmas', () => {
+  const dec17 = new Date(2026, 11, 17, 10, 0, 0);
+  const statusBefore = getUnlockStatus(2026, dec17, false);
+  assert.equal(statusBefore.isUnlocked, false);
+  assert.equal(statusBefore.daysRemaining, 8);
+
+  const dec25Morning = new Date(2026, 11, 25, 0, 1, 0);
+  const statusOn = getUnlockStatus(2026, dec25Morning, false);
+  assert.equal(statusOn.isUnlocked, true);
+  assert.equal(statusOn.daysRemaining, 0);
+
+  const statusPreview = getUnlockStatus(2026, dec17, true);
+  assert.equal(statusPreview.isUnlocked, true);
+});
+
+test('tree owner name and gift draft validation enforce schema constraints', () => {
+  assert.equal(validateTreeOwnerName('', 'es').valid, false);
+  assert.equal(validateTreeOwnerName('Paola', 'es').valid, true);
+  assert.equal(validateTreeOwnerName('A'.repeat(61), 'es').valid, false);
+
+  assert.equal(validateGiftDraft({ ...DEFAULT_GIFT_DRAFT, senderName: '', message: 'Hola' }, 'es').valid, false);
+  assert.equal(validateGiftDraft({ ...DEFAULT_GIFT_DRAFT, senderName: 'Ana', message: '' }, 'es').valid, false);
+  assert.equal(
+    validateGiftDraft({ ...DEFAULT_GIFT_DRAFT, senderName: 'Ana', message: 'A'.repeat(401) }, 'es').valid,
+    false
+  );
+  assert.equal(
+    validateGiftDraft({ ...DEFAULT_GIFT_DRAFT, senderName: 'Ana', message: '¡Feliz Navidad!' }, 'es').valid,
+    true
+  );
+});
+
+test('gift placement keeps all gifts outside the trunk radius and distinct', () => {
+  const positions = Array.from({ length: 14 }, (_, idx) =>
+    computeGiftPlacement(idx, 14, 'ceramic')
+  );
+  for (const pos of positions) {
+    const r = Math.hypot(pos.x, pos.z);
+    assert.ok(r >= 1.25 && r <= 2.25, `Expected radius in [1.25, 2.25], got ${r}`);
+  }
+  assert.notDeepEqual(positions[0], positions[1]);
+});
+
+test('share URLs and gift description formatting work cleanly', () => {
+  const url = buildTreeShareUrl('https://nochebuena.app/', 'paola-123');
+  assert.equal(url, 'https://nochebuena.app/?tree=paola-123');
+  const social = buildSocialShareLinks(url, 'Paola', 'es');
+  assert.ok(social.whatsapp.includes(encodeURIComponent(url)));
+  assert.ok(social.twitter.includes(encodeURIComponent(url)));
+
+  const desc = describeGiftBox('flat', 'glossy', 'plum', 'rose', 'es');
+  assert.equal(desc, 'Caja plana brillante color morado, lazo rosa');
+});

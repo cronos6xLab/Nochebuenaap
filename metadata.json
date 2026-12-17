@@ -1,0 +1,8 @@
+{
+  "name": "Nochebuena",
+  "description": "Crea tu árbol de Navidad interactivo en 3D sin iniciar sesión, compártelo con tus amigos para recibir regalos con mensajes y ábrelos el 25 de diciembre.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

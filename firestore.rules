@@ -1,0 +1,285 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Primitive helpers
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 4 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidHash(h) {
+      return h is string && h.size() == 64 && h.matches('^[a-f0-9]+$');
+    }
+
+    function isValidTreeStyle(val) {
+      return val is string && val in ['ceramic', 'minecraft'];
+    }
+
+    function isValidTreeColor(val) {
+      return val is string && val in [
+        'pine', 'sage', 'midnight', 'burgundy', 'cream', 'plum', 'rose', 'teal', 'lavender'
+      ];
+    }
+
+    function isValidTopper(val) {
+      return val is string && val in ['star', 'diamond', 'heart', 'moon', 'flower'];
+    }
+
+    function isValidLights(val) {
+      return val is string && val in ['warm', 'multicolor', 'ice', 'none'];
+    }
+
+    function isValidOrnaments(val) {
+      return val is string && val in ['classic', 'pastel', 'gold', 'frost', 'none'];
+    }
+
+    function isValidBaseStyle(val) {
+      return val is string && val in ['terrazzo', 'wood', 'snow', 'marble', 'minecraft'];
+    }
+
+    function isValidEnvironment(val) {
+      return val is string && val in ['studio', 'night', 'sunset', 'aurora', 'cabin'];
+    }
+
+    function isValidWeather(val) {
+      return val is string && val in ['none', 'snow', 'blizzard', 'sparkles'];
+    }
+
+    function isValidGiftShape(val) {
+      return val is string && val in ['cube', 'tall', 'flat', 'hatbox'];
+    }
+
+    function isValidGiftFinish(val) {
+      return val is string && val in [
+        'matte', 'glossy', 'metallic', 'holographic', 'dots', 'stripes', 'stars'
+      ];
+    }
+
+    function isValidBoxColor(val) {
+      return val is string && val in [
+        'wax', 'rose', 'mustard', 'sage', 'pine', 'teal', 'navy',
+        'lavender', 'plum', 'burgundy', 'cream', 'obsidian'
+      ];
+    }
+
+    function isValidRibbonColor(val) {
+      return val is string && val in ['brass', 'silver', 'cream', 'rose', 'wax', 'pine', 'black'];
+    }
+
+    function isValidTree(data, treeId) {
+      return data.keys().hasAll([
+          'id', 'ownerName', 'style', 'treeColor', 'topper', 'lights', 'ornaments',
+          'baseStyle', 'environment', 'weather', 'unlockYear', 'lastReceiptId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerName', 'style', 'treeColor', 'topper', 'lights', 'ornaments',
+          'baseStyle', 'environment', 'weather', 'unlockYear', 'lastReceiptId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == treeId
+        && isValidId(data.id)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 60
+        && isValidTreeStyle(data.style)
+        && isValidTreeColor(data.treeColor)
+        && isValidTopper(data.topper)
+        && isValidLights(data.lights)
+        && isValidOrnaments(data.ornaments)
+        && isValidBaseStyle(data.baseStyle)
+        && isValidEnvironment(data.environment)
+        && isValidWeather(data.weather)
+        && data.unlockYear is int && data.unlockYear >= 2024 && data.unlockYear <= 2100
+        && isValidId(data.lastReceiptId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTreeSecret(data) {
+      return data.keys().hasAll(['codeHash', 'createdAt'])
+        && data.keys().hasOnly(['codeHash', 'createdAt'])
+        && isValidHash(data.codeHash)
+        && data.createdAt == request.time;
+    }
+
+    function isValidEditReceipt(data) {
+      return data.keys().hasAll(['codeHash', 'createdAt'])
+        && data.keys().hasOnly(['codeHash', 'createdAt'])
+        && isValidHash(data.codeHash)
+        && data.createdAt == request.time;
+    }
+
+    function isValidAccessCodeLookup(data) {
+      return data.keys().hasAll(['treeId', 'createdAt'])
+        && data.keys().hasOnly(['treeId', 'createdAt'])
+        && isValidId(data.treeId)
+        && data.createdAt == request.time;
+    }
+
+    function isValidGift(data, treeId, giftId) {
+      return data.keys().hasAll([
+          'id', 'treeId', 'senderName', 'message', 'shape', 'finish',
+          'boxColor', 'ribbonColor', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'treeId', 'senderName', 'message', 'shape', 'finish',
+          'boxColor', 'ribbonColor', 'createdAt'
+        ])
+        && data.id == giftId
+        && isValidId(data.id)
+        && data.treeId == treeId
+        && isValidId(data.treeId)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 400
+        && isValidGiftShape(data.shape)
+        && isValidGiftFinish(data.finish)
+        && isValidBoxColor(data.boxColor)
+        && isValidRibbonColor(data.ribbonColor)
+        && data.createdAt == request.time;
+    }
+
+    function isValidGiftSecretCreate(data) {
+      return data.keys().hasAll(['senderTokenHash', 'createdAt'])
+        && data.keys().hasOnly(['senderTokenHash', 'createdAt'])
+        && isValidHash(data.senderTokenHash)
+        && data.createdAt == request.time;
+    }
+
+    function isValidGiftDeleteReceipt(data) {
+      return data.keys().hasAll(['senderTokenHash', 'createdAt'])
+        && data.keys().hasOnly(['senderTokenHash', 'createdAt'])
+        && isValidHash(data.senderTokenHash)
+        && data.createdAt == request.time;
+    }
+
+    // Publicly addressable trees (non-listable; exact treeId lookup only)
+    match /trees/{treeId} {
+      allow get: if isValidId(treeId);
+      allow list: if false;
+
+      allow create: if isValidId(treeId)
+        && isValidTree(incoming(), treeId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/treeSecrets/$(treeId));
+
+      // Action: Customize tree (requires fresh write-only editReceipt proving access code hash in same batch)
+      allow update: if isValidId(treeId)
+        && isValidTree(incoming(), treeId)
+        && incoming().id == existing().id
+        && incoming().unlockYear == existing().unlockYear
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().lastReceiptId != existing().lastReceiptId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'ownerName', 'style', 'treeColor', 'topper', 'lights', 'ornaments',
+          'baseStyle', 'environment', 'weather', 'lastReceiptId', 'updatedAt'
+        ])
+        && getAfter(/databases/$(database)/documents/trees/$(treeId)/editReceipts/$(incoming().lastReceiptId)).data.createdAt == request.time;
+
+      allow delete: if false;
+
+      // Write-only owner edit receipts (never readable; requires matching treeSecrets codeHash on create)
+      match /editReceipts/{receiptId} {
+        allow read: if false;
+
+        allow create: if isValidId(treeId)
+          && isValidId(receiptId)
+          && isValidEditReceipt(incoming())
+          && incoming().codeHash == get(/databases/$(database)/documents/treeSecrets/$(treeId)).data.codeHash;
+
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      // Gifts placed under this tree (Master Gate verifies parent tree exists)
+      match /gifts/{giftId} {
+        allow get: if isValidId(treeId)
+          && isValidId(giftId)
+          && exists(/databases/$(database)/documents/trees/$(treeId));
+
+        allow list: if isValidId(treeId)
+          && resource.data.treeId == treeId
+          && exists(/databases/$(database)/documents/trees/$(treeId));
+
+        allow create: if isValidId(treeId)
+          && isValidId(giftId)
+          && isValidGift(incoming(), treeId, giftId)
+          && exists(/databases/$(database)/documents/trees/$(treeId))
+          && existsAfter(/databases/$(database)/documents/trees/$(treeId)/giftSecrets/$(giftId));
+
+        allow update: if false;
+
+        // Only original sender can delete their gift by creating a matching giftDeleteReceipt in same batch
+        allow delete: if isValidId(treeId)
+          && isValidId(giftId)
+          && exists(/databases/$(database)/documents/trees/$(treeId))
+          && getAfter(/databases/$(database)/documents/trees/$(treeId)/giftDeleteReceipts/$(giftId)).data.createdAt == request.time;
+      }
+
+      // Write-only sender proof for gift deletion (never readable by clients)
+      match /giftSecrets/{giftId} {
+        allow read: if false;
+
+        allow create: if isValidId(treeId)
+          && isValidId(giftId)
+          && isValidGiftSecretCreate(incoming())
+          && exists(/databases/$(database)/documents/trees/$(treeId))
+          && existsAfter(/databases/$(database)/documents/trees/$(treeId)/gifts/$(giftId));
+
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      // Write-only delete receipt proving caller possesses the original senderTokenHash
+      match /giftDeleteReceipts/{giftId} {
+        allow read: if false;
+
+        allow create: if isValidId(treeId)
+          && isValidId(giftId)
+          && isValidGiftDeleteReceipt(incoming())
+          && incoming().senderTokenHash == get(/databases/$(database)/documents/trees/$(treeId)/giftSecrets/$(giftId)).data.senderTokenHash;
+
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+
+    // Write-only owner proof for tree customization (never readable by clients)
+    match /treeSecrets/{treeId} {
+      allow read: if false;
+
+      allow create: if isValidId(treeId)
+        && isValidTreeSecret(incoming())
+        && existsAfter(/databases/$(database)/documents/trees/$(treeId));
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Hashed access code lookup (non-listable; atomic with tree creation)
+    match /accessCodes/{codeHash} {
+      allow get: if isValidHash(codeHash);
+      allow list: if false;
+
+      allow create: if isValidHash(codeHash)
+        && isValidAccessCodeLookup(incoming())
+        && existsAfter(/databases/$(database)/documents/trees/$(incoming().treeId));
+
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

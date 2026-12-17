@@ -1,0 +1,137 @@
+{
+  "entities": {
+    "Tree": {
+      "title": "Tree",
+      "description": "A customizable 3D Christmas tree created without login and accessed by share link or access code.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "style": { "type": "string", "enum": ["ceramic", "minecraft"] },
+        "treeColor": {
+          "type": "string",
+          "enum": ["pine", "sage", "midnight", "burgundy", "cream", "plum", "rose", "teal", "lavender"]
+        },
+        "topper": { "type": "string", "enum": ["star", "diamond", "heart", "moon", "flower"] },
+        "lights": { "type": "string", "enum": ["warm", "multicolor", "ice", "none"] },
+        "ornaments": { "type": "string", "enum": ["classic", "pastel", "gold", "frost", "none"] },
+        "baseStyle": { "type": "string", "enum": ["terrazzo", "wood", "snow", "marble", "minecraft"] },
+        "environment": { "type": "string", "enum": ["studio", "night", "sunset", "aurora", "cabin"] },
+        "weather": { "type": "string", "enum": ["none", "snow", "blizzard", "sparkles"] },
+        "unlockYear": { "type": "number" },
+        "lastReceiptId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ownerName", "style", "treeColor", "topper", "lights", "ornaments",
+        "baseStyle", "environment", "weather", "unlockYear", "lastReceiptId", "createdAt", "updatedAt"
+      ]
+    },
+    "TreeSecret": {
+      "title": "TreeSecret",
+      "description": "Write-only SHA-256 hash of the tree access code.",
+      "type": "object",
+      "properties": {
+        "codeHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["codeHash", "createdAt"]
+    },
+    "EditReceipt": {
+      "title": "EditReceipt",
+      "description": "Write-only receipt proving knowledge of codeHash in the same atomic batch as a tree customization update.",
+      "type": "object",
+      "properties": {
+        "codeHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["codeHash", "createdAt"]
+    },
+    "AccessCodeLookup": {
+      "title": "AccessCodeLookup",
+      "description": "Non-listable SHA-256 hash lookup from owner access code to treeId.",
+      "type": "object",
+      "properties": {
+        "treeId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["treeId", "createdAt"]
+    },
+    "Gift": {
+      "title": "Gift",
+      "description": "A customizable 3D wrapped gift with a Christmas message to be opened on December 25.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "treeId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "shape": { "type": "string", "enum": ["cube", "tall", "flat", "hatbox"] },
+        "finish": {
+          "type": "string",
+          "enum": ["matte", "glossy", "metallic", "holographic", "dots", "stripes", "stars"]
+        },
+        "boxColor": {
+          "type": "string",
+          "enum": ["wax", "rose", "mustard", "sage", "pine", "teal", "navy", "lavender", "plum", "burgundy", "cream", "obsidian"]
+        },
+        "ribbonColor": { "type": "string", "enum": ["brass", "silver", "cream", "rose", "wax", "pine", "black"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "treeId", "senderName", "message", "shape", "finish", "boxColor", "ribbonColor", "createdAt"
+      ]
+    },
+    "GiftSecret": {
+      "title": "GiftSecret",
+      "description": "Write-only SHA-256 hash of senderToken for gift removal verification.",
+      "type": "object",
+      "properties": {
+        "senderTokenHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderTokenHash", "createdAt"]
+    },
+    "GiftDeleteReceipt": {
+      "title": "GiftDeleteReceipt",
+      "description": "Write-only receipt proving senderTokenHash in the same atomic batch as gift deletion.",
+      "type": "object",
+      "properties": {
+        "senderTokenHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderTokenHash", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/trees/{treeId}": {
+      "schema": { "$ref": "#/entities/Tree" },
+      "description": "Publicly addressable Christmas trees looked up by exact treeId."
+    },
+    "/treeSecrets/{treeId}": {
+      "schema": { "$ref": "#/entities/TreeSecret" },
+      "description": "Write-only owner secret hash."
+    },
+    "/trees/{treeId}/editReceipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/EditReceipt" },
+      "description": "Write-only owner edit verification receipts."
+    },
+    "/accessCodes/{codeHash}": {
+      "schema": { "$ref": "#/entities/AccessCodeLookup" },
+      "description": "Non-listable SHA-256 hash lookup from owner access code to treeId."
+    },
+    "/trees/{treeId}/gifts/{giftId}": {
+      "schema": { "$ref": "#/entities/Gift" },
+      "description": "Gifts placed under a specific tree."
+    },
+    "/trees/{treeId}/giftSecrets/{giftId}": {
+      "schema": { "$ref": "#/entities/GiftSecret" },
+      "description": "Write-only sender deletion proof."
+    },
+    "/trees/{treeId}/giftDeleteReceipts/{giftId}": {
+      "schema": { "$ref": "#/entities/GiftDeleteReceipt" },
+      "description": "Write-only sender deletion verification receipt."
+    }
+  }
+}
