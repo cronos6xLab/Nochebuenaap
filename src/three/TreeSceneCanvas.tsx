@@ -17,6 +17,7 @@ export type CameraFramingMode = 'landing' | 'tree' | 'sheet';
 export type EditorFocusArea = 'full' | 'topper' | 'lights' | 'base';
 
 export interface TreeSceneCanvasProps {
+  treeKey?: string;
   config: TreeConfig;
   gifts: GiftRecord[];
   previewGift?: GiftDraft | null;
@@ -60,6 +61,7 @@ const _targetCameraPos = new THREE.Vector3();
 const _targetControlsTarget = new THREE.Vector3();
 
 export function TreeSceneCanvas({
+  treeKey = 'landing',
   config,
   gifts,
   previewGift,
@@ -92,6 +94,7 @@ export function TreeSceneCanvas({
   const applyEnvironmentRef = useRef<(() => void) | null>(null);
   const applyWeatherRef = useRef<(() => void) | null>(null);
   const updateCameraFramingRef = useRef<(() => void) | null>(null);
+  const resetTurntableRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -292,9 +295,9 @@ export function TreeSceneCanvas({
           _targetCameraPos.set(0, 2.45, isNarrow ? 17.6 : 16.4);
         }
       } else if (mode === 'tree') {
-        // Frame tree & all gifts comfortably above the bottom tree info card
-        _targetControlsTarget.set(0, isNarrow ? 0.62 : 1.0, 0);
-        _targetCameraPos.set(0, isNarrow ? 2.4 : 2.45, isNarrow ? 12.6 : 11.0);
+        // Elevate tree & front pedestal clearly above the bottom tree info card on both desktop and mobile
+        _targetControlsTarget.set(0, isNarrow ? 0.12 : 0.42, 0);
+        _targetCameraPos.set(0, isNarrow ? 2.75 : 2.85, isNarrow ? 15.6 : 13.6);
       } else {
         // Landing hero framing: full tree + pedestal centered between headline and CTA cluster
         _targetControlsTarget.set(0, isNarrow ? 1.96 : 1.92, 0);
@@ -436,6 +439,11 @@ export function TreeSceneCanvas({
     applyEnvironmentRef.current = applyEnvironment;
     applyWeatherRef.current = applyWeather;
     updateCameraFramingRef.current = syncCameraTargets;
+    resetTurntableRef.current = () => {
+      treeHolder.rotation.y = 0;
+      giftsHolder.rotation.y = 0;
+      syncCameraTargets();
+    };
 
     // Initial build
     rebuildTree();
@@ -719,6 +727,10 @@ export function TreeSceneCanvas({
     rebuildPreviewRef.current?.();
     updateCameraFramingRef.current?.();
   }, [previewGift, framingMode, editorFocus]);
+
+  useEffect(() => {
+    resetTurntableRef.current?.();
+  }, [treeKey]);
 
   const theme = ENVIRONMENT_THEMES[config.environment] ?? ENVIRONMENT_THEMES.studio;
 

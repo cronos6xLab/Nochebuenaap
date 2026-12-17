@@ -272,34 +272,65 @@ export interface GiftPlacement {
   scale: number;
 }
 
+const INNER_SHOWCASE_ANGLES = [
+  Math.PI * 0.37, // 0: front-right hero spot
+  Math.PI * 0.63, // 1: front-left hero spot
+  Math.PI * 0.21, // 2: wide front-right
+  Math.PI * 0.79, // 3: wide front-left
+  Math.PI * 0.50, // 4: front center
+  Math.PI * 0.04, // 5: right flank
+  Math.PI * 0.96, // 6: left flank
+  -Math.PI * 0.24, // 7: back-right
+  -Math.PI * 0.76, // 8: back-left
+  -Math.PI * 0.50, // 9: back-center
+];
+
+const OUTER_SHOWCASE_ANGLES = [
+  Math.PI * 0.44,
+  Math.PI * 0.56,
+  Math.PI * 0.29,
+  Math.PI * 0.71,
+  Math.PI * 0.13,
+  Math.PI * 0.87,
+  -Math.PI * 0.12,
+  -Math.PI * 0.88,
+  -Math.PI * 0.36,
+  -Math.PI * 0.64,
+];
+
 /**
- * Deterministic golden-angle / dual-ring placement around the Christmas tree pedestal
- * so gifts look organically arranged like the reference without intersecting the trunk.
+ * Deterministic front-first dual-ring placement around the Christmas tree pedestal
+ * so even 1–3 gifts sit prominently in front of the tree (+Z) without hiding behind foliage.
  */
 export function computeGiftPlacement(
   index: number,
-  total: number,
+  _total: number,
   style: TreeStyle
 ): GiftPlacement {
-  const innerCap = 8;
+  const innerCap = INNER_SHOWCASE_ANGLES.length;
   const isInner = index < innerCap;
-  const ringIndex = isInner ? index : index - innerCap;
-  const ringCount = isInner ? Math.min(total, innerCap) : Math.max(1, total - innerCap);
+  const jitter = (((index * 37) % 11) - 5) * 0.018;
 
-  // Start slightly forward-left so front-facing gifts frame the tree attractively
-  const baseOffset = isInner ? -Math.PI * 0.65 : -Math.PI * 0.45;
-  const angleStep = (Math.PI * 2) / Math.max(ringCount, 5);
-  const jitter = (((index * 37) % 11) - 5) * 0.032;
-  const angle = baseOffset + ringIndex * angleStep + jitter;
+  let angle: number;
+  if (isInner) {
+    angle = INNER_SHOWCASE_ANGLES[index] + jitter;
+  } else {
+    const outerIdx = index - innerCap;
+    const baseAngle =
+      outerIdx < OUTER_SHOWCASE_ANGLES.length
+        ? OUTER_SHOWCASE_ANGLES[outerIdx]
+        : Math.PI * 0.5 + outerIdx * 2.39996; // Golden angle fallback for 20+ gifts
+    angle = baseAngle + jitter;
+  }
 
-  const baseRadius = style === 'minecraft' ? 1.52 : 1.48;
+  const baseRadius = style === 'minecraft' ? 1.66 : 1.62;
   const radius = isInner
-    ? baseRadius + (((index * 19) % 5) - 2) * 0.06
-    : baseRadius + 0.52 + (((index * 23) % 5) - 2) * 0.05;
+    ? baseRadius + (((index * 19) % 5) - 2) * 0.035
+    : baseRadius + 0.42 + (((index * 23) % 5) - 2) * 0.03;
 
   const x = Math.cos(angle) * radius;
   const z = Math.sin(angle) * radius;
-  const rotationY = -angle + Math.PI * 0.5 + (((index * 13) % 7) - 3) * 0.14;
+  const rotationY = -angle + Math.PI * 0.5 + (((index * 13) % 7) - 3) * 0.11;
   const scale = isInner ? 1.0 : 0.9;
 
   return { x, z, rotationY, scale };

@@ -77,15 +77,24 @@ test('tree owner name and gift draft validation enforce schema constraints', () 
   );
 });
 
-test('gift placement keeps all gifts outside the trunk radius and distinct', () => {
-  const positions = Array.from({ length: 14 }, (_, idx) =>
-    computeGiftPlacement(idx, 14, 'ceramic')
-  );
-  for (const pos of positions) {
-    const r = Math.hypot(pos.x, pos.z);
-    assert.ok(r >= 1.25 && r <= 2.25, `Expected radius in [1.25, 2.25], got ${r}`);
+test('gift placement keeps first gifts prominently in front and all gifts on pedestal', () => {
+  for (const style of ['ceramic', 'minecraft'] as const) {
+    const positions = Array.from({ length: 14 }, (_, idx) =>
+      computeGiftPlacement(idx, 14, style)
+    );
+    for (const pos of positions) {
+      const r = Math.hypot(pos.x, pos.z);
+      assert.ok(r >= 1.5 && r <= 2.25, `Expected ${style} radius in [1.5, 2.25], got ${r}`);
+    }
+    // First 5 gifts must sit clearly in front of the tree (+Z) facing the camera
+    for (let i = 0; i < 5; i++) {
+      assert.ok(
+        positions[i].z > 0.75,
+        `Expected ${style} gift #${i} in front (z > 0.75), got z=${positions[i].z}`
+      );
+    }
+    assert.notDeepEqual(positions[0], positions[1]);
   }
-  assert.notDeepEqual(positions[0], positions[1]);
 });
 
 test('share URLs and gift description formatting work cleanly', () => {

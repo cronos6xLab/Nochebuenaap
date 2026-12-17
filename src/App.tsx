@@ -3,12 +3,14 @@ import {
   Gift,
   Heart,
   KeyRound,
+  Lock,
   Palette,
   Share2,
   Sparkles,
   Trash2,
 } from 'lucide-react';
 import {
+  BOX_COLORS,
   DEFAULT_GIFT_DRAFT,
   DEFAULT_TREE_CONFIG,
   DEMO_TREE_GIFTS,
@@ -16,7 +18,9 @@ import {
   DEMO_TREE_RECORD,
   DONATION_URL,
   ENVIRONMENT_THEMES,
+  getSwatchHex,
   HERO_SHOWCASE_GIFTS,
+  RIBBON_COLORS,
   type GiftDraft,
   type GiftRecord,
   type Language,
@@ -357,9 +361,7 @@ function NochebuenaApp() {
     try {
       const created = await addGiftToTree(activeTreeId, giftDraft);
       soundEngine.playGiftPlaced();
-      if (activeTreeId === DEMO_TREE_ID) {
-        setGifts((prev) => [...prev, created]);
-      }
+      setGifts((prev) => (prev.some((g) => g.id === created.id) ? prev : [...prev, created]));
       setHasSentGiftHere(true);
       setDonationAfterGift(true);
       setOverlay('donation');
@@ -464,6 +466,7 @@ function NochebuenaApp() {
     >
       {/* Full-Viewport Interactive 3D Three.js Scene */}
       <TreeSceneCanvas
+        treeKey={view === 'landing' ? 'landing' : activeTreeId ?? 'tree'}
         config={sceneConfig}
         gifts={sceneGifts}
         previewGift={overlay === 'leaveGift' ? giftDraft : null}
@@ -687,6 +690,54 @@ function NochebuenaApp() {
                     </span>
                   )}
                 </div>
+
+                {/* Compact Tappable Gift Preview Strip (boxes visible now, messages locked until Dec 25) */}
+                {gifts.length > 0 && (
+                  <div
+                    className="mt-2.5 flex gap-2 overflow-x-auto pb-1 no-scrollbar"
+                    aria-label={lang === 'es' ? 'Regalos bajo el árbol' : 'Gifts under the tree'}
+                  >
+                    {gifts.map((gift) => {
+                      const boxHex = getSwatchHex(BOX_COLORS, gift.boxColor, '#A42E22');
+                      const ribbonHex = getSwatchHex(RIBBON_COLORS, gift.ribbonColor, '#B99752');
+                      return (
+                        <button
+                          key={gift.id}
+                          type="button"
+                          onClick={() => handleGift3DClick(gift)}
+                          className={`flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1.5 text-left transition-colors cursor-pointer ${
+                            isDarkEnv
+                              ? 'border-white/12 bg-white/8 text-[#F5F5F0] hover:bg-white/14'
+                              : 'border-[#17211B]/10 bg-[#F6F6F2]/90 text-[#17211B] hover:bg-white'
+                          }`}
+                        >
+                          <span
+                            className="relative flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border border-black/15"
+                            style={{ backgroundColor: boxHex }}
+                            aria-hidden="true"
+                          >
+                            <span
+                              className="h-full w-[2.5px]"
+                              style={{ backgroundColor: ribbonHex }}
+                            />
+                            <span
+                              className="absolute h-[2.5px] w-full"
+                              style={{ backgroundColor: ribbonHex }}
+                            />
+                          </span>
+                          <span className="max-w-[110px] truncate text-[12px] font-medium">
+                            {gift.senderName}
+                          </span>
+                          {unlockStatus.isUnlocked && (isOwner || activeTree.id === DEMO_TREE_ID) ? (
+                            <Sparkles className="h-3 w-3 shrink-0 text-[#D4A039]" />
+                          ) : (
+                            <Lock className={`h-3 w-3 shrink-0 opacity-65 ${secondaryTextClass}`} />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* Owner vs Visitor Action Row */}
                 {isOwner ? (

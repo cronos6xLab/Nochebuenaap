@@ -4,7 +4,6 @@ import {
   getDoc,
   limit,
   onSnapshot,
-  orderBy,
   query,
   serverTimestamp,
   Timestamp,
@@ -348,13 +347,14 @@ export function subscribeToTreeGifts(
   const q = query(
     collection(db, 'trees', treeId, 'gifts'),
     where('treeId', '==', treeId),
-    orderBy('createdAt', 'asc'),
     limit(60)
   );
   return onSnapshot(
     q,
     (snap) => {
-      const list = snap.docs.map((d) => mapGiftDoc(d.id, d.data() as Record<string, unknown>));
+      const list = snap.docs
+        .map((d) => mapGiftDoc(d.id, d.data() as Record<string, unknown>))
+        .sort((a, b) => a.createdAtMs - b.createdAtMs);
       onChange(list);
     },
     (error) => {
