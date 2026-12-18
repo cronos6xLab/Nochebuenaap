@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ExternalLink,
   Gift,
   Heart,
   KeyRound,
@@ -8,6 +9,7 @@ import {
   Share2,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   BOX_COLORS,
@@ -21,9 +23,11 @@ import {
   getSwatchHex,
   HERO_SHOWCASE_GIFTS,
   RIBBON_COLORS,
+  SOCIAL_PLATFORMS,
   type GiftDraft,
   type GiftRecord,
   type Language,
+  type SocialPlatformId,
   type TreeConfig,
   type TreeRecord,
 } from './types/tree';
@@ -41,7 +45,12 @@ import {
   updateTreeCustomization,
   type StoredOwnedTree,
 } from './services/treeRepository';
-import { formatCreatedDate, getGiftDisplayLabel, getUnlockStatus } from './utils/treeLogic';
+import {
+  extractSocialDisplayHandle,
+  formatCreatedDate,
+  getGiftDisplayLabel,
+  getUnlockStatus,
+} from './utils/treeLogic';
 import { soundEngine } from './utils/soundEngine';
 import { TreeSceneCanvas, type EditorFocusArea } from './three/TreeSceneCanvas';
 import { TopBar } from './components/TopBar';
@@ -125,6 +134,10 @@ function NochebuenaApp() {
   const [justCreatedTree, setJustCreatedTree] = useState(false);
   const [donationAfterGift, setDonationAfterGift] = useState(false);
   const [selectedGift, setSelectedGift] = useState<GiftRecord | null>(null);
+  const [selectedSocial, setSelectedSocial] = useState<{
+    platform: SocialPlatformId;
+    url: string;
+  } | null>(null);
   const captureTreeRef = useRef<(() => string | null) | null>(null);
 
   // Draft state for tree creation/editing
@@ -225,6 +238,7 @@ function NochebuenaApp() {
         baseStyle: activeTree.baseStyle,
         environment: activeTree.environment,
         weather: activeTree.weather,
+        socialLinks: activeTree.socialLinks ?? {},
       };
     }
     return draftTreeConfig;
@@ -286,6 +300,7 @@ function NochebuenaApp() {
       baseStyle: activeTree.baseStyle,
       environment: activeTree.environment,
       weather: activeTree.weather,
+      socialLinks: activeTree.socialLinks ?? {},
     });
     setEditorFocus('full');
     setTreeFormError(null);
@@ -456,6 +471,20 @@ function NochebuenaApp() {
     [view, unlockStatus.isUnlocked, isOwner]
   );
 
+  const handleSocial3DClick = useCallback((platform: SocialPlatformId, url: string) => {
+    soundEngine.playSoftClick();
+    setSelectedSocial({ platform, url });
+  }, []);
+
+  const activeSocialEntries = useMemo(() => {
+    const links = activeTree?.socialLinks;
+    if (!links) return [];
+    return SOCIAL_PLATFORMS.filter((p) => Boolean(links[p.id])).map((p) => ({
+      platform: p,
+      url: links[p.id]!,
+    }));
+  }, [activeTree?.socialLinks]);
+
   const primaryTextClass = isDarkEnv ? 'text-[#F5F5F0]' : 'text-[#17211B]';
   const secondaryTextClass = isDarkEnv ? 'text-[#C9D2CE]' : 'text-[#59645C]';
   const dividerClass = isDarkEnv ? 'border-white/15' : 'border-[#17211B]/12';
@@ -468,7 +497,7 @@ function NochebuenaApp() {
     >
       {/* Full-Viewport Interactive 3D Three.js Scene */}
       <TreeSceneCanvas
-        treeKey={view === 'landing' ? 'landing' : activeTreeId ?? 'tree'}
+        treeKey={view === 'landing' ? 'landing' : `tree:${activeTreeId ?? 'tree'}`}
         config={sceneConfig}
         gifts={sceneGifts}
         previewGift={overlay === 'leaveGift' ? giftDraft : null}
@@ -476,6 +505,7 @@ function NochebuenaApp() {
         editorFocus={overlay === 'create' || overlay === 'customize' ? editorFocus : 'full'}
         captureRef={captureTreeRef}
         onGiftClick={handleGift3DClick}
+        onSocialClick={handleSocial3DClick}
       />
 
       {/* Minimal Editorial Top Bar */}
@@ -612,53 +642,88 @@ function NochebuenaApp() {
               className="pointer-events-auto mx-auto w-full max-w-[540px]"
               aria-label={lang === 'es' ? 'Detalles del árbol' : 'Tree details'}
             >
-              {/* Tree Title & Creation Date matching reference screenshot 9 */}
+              {/* Compact Tree Title Card — keeps full 3D pedestal & gifts unobstructed above */}
               <div
-                className={`rounded-[24px] px-5 py-4 sm:px-6 sm:py-5 ${
+                className={`rounded-[22px] px-4 py-3 sm:px-5 sm:py-3.5 ${
                   isDarkEnv
                     ? 'bg-[#0F1824]/82 border border-white/10'
-                    : 'bg-[#ECECE7]/84 border border-[#17211B]/6'
+                    : 'bg-[#ECECE7]/88 border border-[#17211B]/8'
                 }`}
               >
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start justify-between gap-2.5">
                   <div className="min-w-0">
                     <h1
-                      className={`font-editorial italic text-[32px] leading-[1.1] font-medium tracking-tight sm:text-[38px] ${primaryTextClass}`}
+                      className={`font-editorial italic text-[27px] leading-[1.08] font-medium tracking-tight sm:text-[34px] ${primaryTextClass}`}
                     >
                       {lang === 'es'
                         ? `El árbol de ${activeTree.ownerName}`
                         : `${activeTree.ownerName}'s tree`}
                     </h1>
-                    <p className={`mt-1 text-[13px] ${secondaryTextClass}`}>
+                    <p className={`mt-0.5 text-[12px] ${secondaryTextClass}`}>
                       {lang === 'es'
                         ? `Creado el ${formatCreatedDate(activeTree.createdAtMs, lang)}`
                         : `Created ${formatCreatedDate(activeTree.createdAtMs, lang)}`}
                       {activeTree.id === DEMO_TREE_ID && (
                         <span>
                           {' '}
-                          · {lang === 'es' ? 'Árbol interactivo de ejemplo' : 'Interactive demo tree'}
+                          · {lang === 'es' ? 'Ejemplo interactivo' : 'Interactive demo'}
                         </span>
                       )}
                     </p>
                   </div>
 
-                  {isOwner && (
-                    <button
-                      type="button"
-                      onClick={handleOpenCustomize}
-                      className={`flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                        isDarkEnv
-                          ? 'bg-white/14 text-[#F5F5F0] hover:bg-white/22'
-                          : 'bg-[#17211B]/8 text-[#17211B] hover:bg-[#17211B]/14'
-                      }`}
-                    >
-                      <Palette className="h-3.5 w-3.5" />
-                      <span>{lang === 'es' ? 'Personalizar' : 'Customize'}</span>
-                    </button>
-                  )}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {activeSocialEntries.length > 0 && (
+                      <div
+                        className="flex items-center gap-1"
+                        aria-label={lang === 'es' ? 'Redes sociales' : 'Social links'}
+                      >
+                        {activeSocialEntries.map(({ platform, url }) => (
+                          <a
+                            key={platform.id}
+                            href={url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={`${platform.label} · ${extractSocialDisplayHandle(platform.id, url)}`}
+                            className="flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-bold text-white shadow-sm transition-transform hover:scale-110"
+                            style={{ backgroundColor: platform.color }}
+                          >
+                            {platform.id === 'instagram'
+                              ? 'IG'
+                              : platform.id === 'tiktok'
+                                ? 'TT'
+                                : platform.id === 'facebook'
+                                  ? 'f'
+                                  : platform.id === 'whatsapp'
+                                    ? 'WA'
+                                    : platform.id === 'x'
+                                      ? 'X'
+                                      : platform.id === 'telegram'
+                                        ? 'TG'
+                                        : 'YT'}
+                          </a>
+                        ))}
+                      </div>
+                    )}
+
+                    {isOwner && (
+                      <button
+                        type="button"
+                        onClick={handleOpenCustomize}
+                        className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                          isDarkEnv
+                            ? 'bg-white/14 text-[#F5F5F0] hover:bg-white/22'
+                            : 'bg-[#17211B]/8 text-[#17211B] hover:bg-[#17211B]/14'
+                        }`}
+                      >
+                        <Palette className="h-3.5 w-3.5" />
+                        <span>{lang === 'es' ? 'Personalizar' : 'Customize'}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                <div className={`my-3.5 border-t ${dividerClass}`} />
+                <div className={`my-2.5 border-t ${dividerClass}`} />
 
                 {/* Gift Count & Dec 25 Countdown */}
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -749,7 +814,7 @@ function NochebuenaApp() {
 
                 {/* Owner vs Visitor Action Row */}
                 {isOwner ? (
-                  <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <div className="mt-3 flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
                       onClick={() => {
@@ -757,7 +822,7 @@ function NochebuenaApp() {
                         setJustCreatedTree(false);
                         setOverlay('share');
                       }}
-                      className="flex flex-1 items-center justify-center gap-2 rounded-full bg-[#1A3124] px-6 py-3.5 text-[15px] font-semibold text-[#F6F6F2] transition-colors hover:bg-[#234130] whitespace-nowrap cursor-pointer"
+                      className="flex flex-1 items-center justify-center gap-2 rounded-full bg-[#1A3124] px-5 py-3 text-[14px] font-semibold text-[#F6F6F2] transition-colors hover:bg-[#234130] whitespace-nowrap cursor-pointer"
                     >
                       <Share2 className="h-4 w-4" />
                       <span>{lang === 'es' ? 'Compartir enlace' : 'Share link'}</span>
@@ -767,7 +832,7 @@ function NochebuenaApp() {
                       <button
                         type="button"
                         onClick={() => handleGift3DClick(gifts[0])}
-                        className="flex items-center justify-center gap-2 rounded-full bg-[#C48B28] px-5 py-3.5 text-[14px] font-semibold text-[#171B15] transition-colors hover:bg-[#B27C1F] whitespace-nowrap cursor-pointer"
+                        className="flex items-center justify-center gap-2 rounded-full bg-[#C48B28] px-4 py-3 text-[14px] font-semibold text-[#171B15] transition-colors hover:bg-[#B27C1F] whitespace-nowrap cursor-pointer"
                       >
                         <Sparkles className="h-4 w-4" />
                         <span>{lang === 'es' ? 'Abrir regalos' : 'Open gifts'}</span>
@@ -776,19 +841,19 @@ function NochebuenaApp() {
                       <button
                         type="button"
                         onClick={handleOpenLeaveGift}
-                        className={`text-[14px] font-medium underline underline-offset-4 transition-opacity hover:opacity-75 whitespace-nowrap cursor-pointer ${primaryTextClass}`}
+                        className={`text-[13px] font-medium underline underline-offset-4 transition-opacity hover:opacity-75 whitespace-nowrap cursor-pointer ${primaryTextClass}`}
                       >
                         {lang === 'es' ? 'Dejar un regalo' : 'Leave a gift'}
                       </button>
                     )}
                   </div>
                 ) : (
-                  <div className="mt-4 flex flex-col gap-3">
-                    <div className="flex items-center gap-4">
+                  <div className="mt-3 flex flex-col gap-2">
+                    <div className="flex items-center gap-3">
                       <button
                         type="button"
                         onClick={handleOpenLeaveGift}
-                        className="flex flex-1 items-center justify-center gap-2 rounded-full bg-[#1A3124] px-6 py-3.5 text-[15px] font-semibold text-[#F6F6F2] transition-colors hover:bg-[#234130] whitespace-nowrap cursor-pointer"
+                        className="flex flex-1 items-center justify-center gap-2 rounded-full bg-[#1A3124] px-5 py-3 text-[14px] font-semibold text-[#F6F6F2] transition-colors hover:bg-[#234130] whitespace-nowrap cursor-pointer"
                       >
                         <Gift className="h-4 w-4" />
                         <span>{lang === 'es' ? 'Dejar un regalo' : 'Leave a gift'}</span>
@@ -797,19 +862,19 @@ function NochebuenaApp() {
                       <button
                         type="button"
                         onClick={handleOpenCreate}
-                        className={`text-[15px] font-medium underline underline-offset-4 transition-opacity hover:opacity-75 whitespace-nowrap cursor-pointer ${primaryTextClass}`}
+                        className={`text-[14px] font-medium underline underline-offset-4 transition-opacity hover:opacity-75 whitespace-nowrap cursor-pointer ${primaryTextClass}`}
                       >
                         {lang === 'es' ? 'Crea el tuyo' : 'Create yours'}
                       </button>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
+                    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
                       <button
                         type="button"
                         onClick={handleOpenAccessCode}
-                        className={`inline-flex items-center gap-1.5 text-[12px] font-medium transition-opacity hover:opacity-80 cursor-pointer ${secondaryTextClass}`}
+                        className={`inline-flex items-center gap-1.5 text-[11.5px] font-medium transition-opacity hover:opacity-80 cursor-pointer ${secondaryTextClass}`}
                       >
-                        <KeyRound className="h-3.5 w-3.5" />
+                        <KeyRound className="h-3 w-3" />
                         <span>
                           {lang === 'es' ? '¿Ya tienes árbol?' : 'Have a tree?'}{' '}
                           <span className={`underline underline-offset-4 font-semibold ${primaryTextClass}`}>
@@ -823,9 +888,9 @@ function NochebuenaApp() {
                           type="button"
                           disabled={removingGift}
                           onClick={() => void handleDeleteOwnGift()}
-                          className={`inline-flex items-center gap-1.5 text-[12px] font-medium underline underline-offset-4 transition-opacity hover:opacity-75 disabled:opacity-50 cursor-pointer ${secondaryTextClass}`}
+                          className={`inline-flex items-center gap-1 text-[11.5px] font-medium underline underline-offset-4 transition-opacity hover:opacity-75 disabled:opacity-50 cursor-pointer ${secondaryTextClass}`}
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-3 w-3" />
                           <span>
                             {removingGift
                               ? lang === 'es'
@@ -837,27 +902,40 @@ function NochebuenaApp() {
                           </span>
                         </button>
                       )}
+
+                      <a
+                        href={DONATION_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`inline-flex items-center gap-1 text-[11.5px] transition-opacity hover:opacity-80 ${secondaryTextClass}`}
+                      >
+                        <Heart className="h-3 w-3 fill-[#B9382C] text-[#B9382C]" />
+                        <span className="underline underline-offset-4">
+                          {lang === 'es' ? 'Apóyame con un café' : 'Buy me a coffee'}
+                        </span>
+                      </a>
                     </div>
                   </div>
                 )}
 
-                {/* Subtle Donation Link on Tree View */}
-                <div className="mt-3.5 flex items-center justify-center">
-                  <a
-                    href={DONATION_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`inline-flex items-center gap-1.5 text-[12px] transition-opacity hover:opacity-80 ${secondaryTextClass}`}
-                  >
-                    <Heart className="h-3 w-3 fill-[#B9382C] text-[#B9382C]" />
-                    <span>
-                      {lang === 'es' ? 'App 100% gratuita · ' : '100% free app · '}
-                      <span className="underline underline-offset-4">
-                        {lang === 'es' ? 'Apóyame con un café' : 'Buy me a coffee'}
+                {isOwner && (
+                  <div className="mt-2.5 flex items-center justify-center">
+                    <a
+                      href={DONATION_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`inline-flex items-center gap-1.5 text-[11.5px] transition-opacity hover:opacity-80 ${secondaryTextClass}`}
+                    >
+                      <Heart className="h-3 w-3 fill-[#B9382C] text-[#B9382C]" />
+                      <span>
+                        {lang === 'es' ? 'App 100% gratuita · ' : '100% free app · '}
+                        <span className="underline underline-offset-4">
+                          {lang === 'es' ? 'Apóyame con un café' : 'Buy me a coffee'}
+                        </span>
                       </span>
-                    </span>
-                  </a>
-                </div>
+                    </a>
+                  </div>
+                )}
               </div>
             </section>
           )}
@@ -971,6 +1049,77 @@ function NochebuenaApp() {
           lang={lang}
           onClose={() => setSelectedGift(null)}
         />
+      )}
+
+      {/* 3D SOCIAL ORNAMENT REDIRECT POPOVER (Safe native <a> link, no window.open) */}
+      {selectedSocial && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setSelectedSocial(null)}
+        >
+          {(() => {
+            const meta = SOCIAL_PLATFORMS.find((p) => p.id === selectedSocial.platform);
+            if (!meta) return null;
+            const handle = extractSocialDisplayHandle(selectedSocial.platform, selectedSocial.url);
+            return (
+              <div
+                className="w-full max-w-[340px] rounded-[24px] border border-[#17211B]/10 bg-[#F6F6F2] p-5 text-center text-[#17211B] shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSocial(null)}
+                    aria-label={lang === 'es' ? 'Cerrar' : 'Close'}
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-[#4D5750] hover:bg-[#17211B]/8 cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div
+                  className="mx-auto -mt-2 flex h-14 w-14 items-center justify-center rounded-full text-lg font-extrabold text-white shadow-md"
+                  style={{ backgroundColor: meta.color }}
+                >
+                  {meta.id === 'instagram'
+                    ? 'IG'
+                    : meta.id === 'tiktok'
+                      ? 'TT'
+                      : meta.id === 'facebook'
+                        ? 'f'
+                        : meta.id === 'whatsapp'
+                          ? 'WA'
+                          : meta.id === 'x'
+                            ? 'X'
+                            : meta.id === 'telegram'
+                              ? 'TG'
+                              : 'YT'}
+                </div>
+
+                <h3 className="font-editorial mt-3 text-[24px] font-medium leading-tight">
+                  {meta.label}
+                </h3>
+                <p className="mt-1 truncate text-[13px] font-medium text-[#525D56]">{handle}</p>
+
+                <a
+                  href={selectedSocial.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setSelectedSocial(null)}
+                  className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-[14px] font-semibold text-white shadow-sm transition-opacity hover:opacity-90"
+                  style={{ backgroundColor: meta.color }}
+                >
+                  <span>
+                    {lang === 'es' ? `Ir a ${meta.label}` : `Open ${meta.label}`}
+                  </span>
+                  <ExternalLink className="h-4 w-4" />
+                </a>
+              </div>
+            );
+          })()}
+        </div>
       )}
 
       {/* HELP MODAL */}

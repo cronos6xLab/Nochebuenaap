@@ -28,6 +28,7 @@ import {
   getDefaultUnlockYear,
   isValidEntityId,
   normalizeAccessCode,
+  sanitizeSocialLinks,
   sha256Hex,
 } from '../utils/treeLogic';
 
@@ -117,6 +118,7 @@ function mapTreeDoc(id: string, data: Record<string, unknown>): TreeRecord {
     baseStyle: (data.baseStyle as TreeRecord['baseStyle']) ?? 'terrazzo',
     environment: (data.environment as TreeRecord['environment']) ?? 'studio',
     weather: (data.weather as TreeRecord['weather']) ?? 'none',
+    socialLinks: sanitizeSocialLinks(data.socialLinks as Record<string, unknown> | undefined),
     unlockYear: typeof data.unlockYear === 'number' ? data.unlockYear : getDefaultUnlockYear(),
     lastReceiptId: String(data.lastReceiptId ?? 'init_tree'),
     createdAtMs: tsToMs(data.createdAt),
@@ -149,6 +151,7 @@ export async function createTree(
   const unlockYear = getDefaultUnlockYear();
   const initReceiptId = generateRandomId('init');
 
+  const cleanSocialLinks = sanitizeSocialLinks(config.socialLinks);
   const path = `trees/${treeId}`;
   try {
     const batch = writeBatch(db);
@@ -167,6 +170,7 @@ export async function createTree(
       baseStyle: config.baseStyle,
       environment: config.environment,
       weather: config.weather,
+      socialLinks: cleanSocialLinks,
       unlockYear,
       lastReceiptId: initReceiptId,
       createdAt: serverTimestamp(),
@@ -193,6 +197,7 @@ export async function createTree(
     id: treeId,
     ownerName: cleanName,
     ...config,
+    socialLinks: cleanSocialLinks,
     unlockYear,
     lastReceiptId: initReceiptId,
     createdAtMs: now,
@@ -286,6 +291,7 @@ export async function updateTreeCustomization(
       baseStyle: config.baseStyle,
       environment: config.environment,
       weather: config.weather,
+      socialLinks: sanitizeSocialLinks(config.socialLinks),
       lastReceiptId: receiptId,
       updatedAt: serverTimestamp(),
     });

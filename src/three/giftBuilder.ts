@@ -31,10 +31,8 @@ function buildPaperMaterial(
   maxAnisotropy: number
 ): THREE.MeshPhysicalMaterial {
   if (treeStyle === 'minecraft') {
-    const tex =
-      finish === 'dots' || finish === 'stripes' || finish === 'stars' || finish === 'holographic'
-        ? getGiftPatternTexture(finish, boxHex, ribbonHex, 1)
-        : getMinecraftPixelTexture('giftWrap', boxHex);
+    const patternTex = getGiftPatternTexture(finish, boxHex, ribbonHex, 1);
+    const tex = patternTex ?? getMinecraftPixelTexture('giftWrap', boxHex);
     if (finish === 'holographic') {
       return new THREE.MeshPhysicalMaterial({
         color: 0xffffff,
@@ -142,7 +140,8 @@ function buildPaperMaterial(
 }
 
 function buildRibbonMaterial(ribbonHex: string, treeStyle: TreeStyle): THREE.MeshPhysicalMaterial {
-  const isMetallicTone = ribbonHex.toLowerCase() === '#b99752' || ribbonHex.toLowerCase() === '#c4c6c8';
+  const lower = ribbonHex.toLowerCase();
+  const isMetallicTone = lower === '#b99752' || lower === '#e5bd4c' || lower === '#c4c6c8';
   return new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(ribbonHex),
     roughness: treeStyle === 'minecraft' ? 0.55 : isMetallicTone ? 0.24 : 0.42,

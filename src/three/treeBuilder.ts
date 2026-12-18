@@ -3,20 +3,28 @@ import {
   getSwatchHex,
   LIGHT_OPTIONS,
   ORNAMENT_OPTIONS,
+  SOCIAL_PLATFORMS,
   TREE_COLORS,
   type BaseStyleId,
+  type SocialPlatformId,
   type TopperId,
   type TreeConfig,
 } from '../types/tree';
 import {
+  getCandyCaneTexture,
   getContactShadowTexture,
+  getGingerbreadCookieTexture,
   getMinecraftPixelTexture,
   getPedestalTexture,
+  getPeppermintSwirlTexture,
+  getSocialLogoTexture,
 } from './textures';
 
 export interface BuiltTreeRig {
   group: THREE.Group;
+  treeContentGroup: THREE.Group;
   bulbMeshes: THREE.Mesh[];
+  socialMeshes: THREE.Group[];
   topperGroup: THREE.Group;
   pedestalTopY: number;
 }
@@ -454,10 +462,15 @@ function buildCeramicTree(
     }
   }
 
-  // Glossy ceramic spherical ornaments hanging from tier lips
+  // Glossy ceramic ornaments, 3D candies (candy canes + peppermints), cookies & jewels
   const ornOption = ORNAMENT_OPTIONS.find((o) => o.id === config.ornaments);
   if (ornOption && ornOption.palette.length > 0) {
+    const isCandy = config.ornaments === 'candy';
+    const isGinger = config.ornaments === 'gingerbread';
+    const isJewel = config.ornaments === 'ruby' || config.ornaments === 'emerald' || config.ornaments === 'rainbow';
+
     const ornGeo = new THREE.SphereGeometry(0.088, 16, 14);
+    const jewelGeo = new THREE.IcosahedronGeometry(0.092, 0);
     const capGeo = new THREE.CylinderGeometry(0.022, 0.026, 0.03, 10);
     const capMat = new THREE.MeshStandardMaterial({
       color: 0xc9a14a,
@@ -465,15 +478,71 @@ function buildCeramicTree(
       metalness: 0.85,
     });
 
+    // Shared candy cane curved geometry + materials when candy/gingerbread mode is active
+    let caneGeo: THREE.TubeGeometry | null = null;
+    let caneMat: THREE.MeshPhysicalMaterial | null = null;
+    let discGeo: THREE.CylinderGeometry | null = null;
+    let peppermintSideMat: THREE.MeshPhysicalMaterial | null = null;
+    let peppermintFaceMat: THREE.MeshPhysicalMaterial | null = null;
+    let cookieFaceMat: THREE.MeshStandardMaterial | null = null;
+    let cookieSideMat: THREE.MeshStandardMaterial | null = null;
+
+    if (isCandy || isGinger) {
+      const caneCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, -0.14, 0),
+        new THREE.Vector3(0, 0.04, 0),
+        new THREE.Vector3(0.015, 0.095, 0),
+        new THREE.Vector3(0.055, 0.11, 0),
+        new THREE.Vector3(0.09, 0.08, 0),
+        new THREE.Vector3(0.092, 0.04, 0),
+      ]);
+      caneGeo = new THREE.TubeGeometry(caneCurve, 20, 0.024, 8, false);
+      caneMat = new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        map: getCandyCaneTexture(),
+        roughness: 0.14,
+        metalness: 0.04,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06,
+      });
+      discGeo = new THREE.CylinderGeometry(0.092, 0.092, 0.036, 20);
+      discGeo.rotateX(Math.PI / 2);
+
+      if (isCandy) {
+        peppermintSideMat = new THREE.MeshPhysicalMaterial({
+          color: 0xe63946,
+          roughness: 0.14,
+          clearcoat: 1.0,
+        });
+        peppermintFaceMat = new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          map: getPeppermintSwirlTexture(),
+          roughness: 0.12,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.05,
+        });
+      } else {
+        cookieSideMat = new THREE.MeshStandardMaterial({
+          color: 0x8f4e22,
+          roughness: 0.85,
+        });
+        cookieFaceMat = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: getGingerbreadCookieTexture(),
+          roughness: 0.78,
+        });
+      }
+    }
+
     const ornamentMatCache = ornOption.palette.map(
       (hex) =>
         new THREE.MeshPhysicalMaterial({
           color: new THREE.Color(hex),
-          roughness: 0.14,
-          metalness: config.ornaments === 'gold' ? 0.65 : 0.08,
-          clearcoat: 0.95,
-          clearcoatRoughness: 0.08,
-          envMapIntensity: 1.25,
+          roughness: isJewel ? 0.09 : 0.14,
+          metalness: config.ornaments === 'gold' ? 0.65 : isJewel ? 0.35 : 0.08,
+          clearcoat: 0.96,
+          clearcoatRoughness: 0.07,
+          envMapIntensity: 1.35,
         })
     );
 
@@ -483,20 +552,78 @@ function buildCeramicTree(
       const countOnTier = Math.max(3, Math.round(7 - i * 0.72));
       for (let k = 0; k < countOnTier; k++) {
         const angle = (k / countOnTier) * Math.PI * 2 + i * 0.78;
-        const r = tier.bottomR + 0.018;
+        const r = tier.bottomR + 0.02;
         const ox = Math.cos(angle) * r;
         const oz = Math.sin(angle) * r;
         const oy = tier.y + 0.015;
+        const s = i >= 5 ? 0.84 : 1.0;
 
-        const orb = new THREE.Mesh(ornGeo, ornamentMatCache[ornIdx % ornamentMatCache.length]);
-        orb.position.set(ox, oy, oz);
-        orb.scale.setScalar(i >= 5 ? 0.84 : 1.0);
-        orb.castShadow = enableShadows;
-        treeGroup.add(orb);
+        if (isCandy && caneGeo && caneMat && discGeo && peppermintSideMat && peppermintFaceMat) {
+          const kind = ornIdx % 3;
+          if (kind === 0) {
+            const cane = new THREE.Mesh(caneGeo, caneMat);
+            cane.position.set(ox, oy - 0.01, oz);
+            cane.rotation.y = -angle + Math.PI / 2;
+            cane.rotation.z = (ornIdx % 2 === 0 ? 1 : -1) * 0.18;
+            cane.scale.setScalar(s * 1.05);
+            cane.castShadow = enableShadows;
+            treeGroup.add(cane);
+          } else if (kind === 1) {
+            const mint = new THREE.Mesh(discGeo, [
+              peppermintSideMat,
+              peppermintFaceMat,
+              peppermintFaceMat,
+            ]);
+            mint.position.set(ox, oy, oz);
+            mint.lookAt(ox * 2, oy, oz * 2);
+            mint.scale.setScalar(s);
+            mint.castShadow = enableShadows;
+            treeGroup.add(mint);
+          } else {
+            const gumdrop = new THREE.Mesh(ornGeo, ornamentMatCache[ornIdx % ornamentMatCache.length]);
+            gumdrop.position.set(ox, oy, oz);
+            gumdrop.scale.set(s * 0.95, s * 1.08, s * 0.95);
+            gumdrop.castShadow = enableShadows;
+            treeGroup.add(gumdrop);
+          }
+        } else if (isGinger && caneGeo && caneMat && discGeo && cookieSideMat && cookieFaceMat) {
+          const kind = ornIdx % 3;
+          if (kind === 0) {
+            const cookie = new THREE.Mesh(discGeo, [cookieSideMat, cookieFaceMat, cookieFaceMat]);
+            cookie.position.set(ox, oy, oz);
+            cookie.lookAt(ox * 2, oy, oz * 2);
+            cookie.scale.setScalar(s * 1.05);
+            cookie.castShadow = enableShadows;
+            treeGroup.add(cookie);
+          } else if (kind === 1) {
+            const cane = new THREE.Mesh(caneGeo, caneMat);
+            cane.position.set(ox, oy - 0.01, oz);
+            cane.rotation.y = -angle + Math.PI / 2;
+            cane.scale.setScalar(s);
+            cane.castShadow = enableShadows;
+            treeGroup.add(cane);
+          } else {
+            const orb = new THREE.Mesh(ornGeo, ornamentMatCache[ornIdx % ornamentMatCache.length]);
+            orb.position.set(ox, oy, oz);
+            orb.scale.setScalar(s);
+            orb.castShadow = enableShadows;
+            treeGroup.add(orb);
+          }
+        } else {
+          const useJewel = isJewel && ornIdx % 2 === 0;
+          const orb = new THREE.Mesh(
+            useJewel ? jewelGeo : ornGeo,
+            ornamentMatCache[ornIdx % ornamentMatCache.length]
+          );
+          orb.position.set(ox, oy, oz);
+          orb.scale.setScalar(s);
+          orb.castShadow = enableShadows;
+          treeGroup.add(orb);
 
-        const cap = new THREE.Mesh(capGeo, capMat);
-        cap.position.set(ox, oy + 0.088 * (i >= 5 ? 0.84 : 1.0), oz);
-        treeGroup.add(cap);
+          const cap = new THREE.Mesh(capGeo, capMat);
+          cap.position.set(ox, oy + 0.088 * s, oz);
+          treeGroup.add(cap);
+        }
 
         ornIdx++;
       }
@@ -633,8 +760,9 @@ function buildMinecraftTree(
     }
   }
 
-  // Voxel ornaments (crisp hanging blocks along tier rims)
+  // Voxel ornaments (crisp hanging blocks + voxel candy canes in candy/gingerbread modes)
   if (ornOption && ornOption.palette.length > 0) {
+    const isCandyLike = config.ornaments === 'candy' || config.ornaments === 'gingerbread';
     const ornGeo = new THREE.BoxGeometry(v * 0.52, v * 0.52, v * 0.52);
     const mats = ornOption.palette.map(
       (hex) =>
@@ -644,22 +772,174 @@ function buildMinecraftTree(
           metalness: config.ornaments === 'gold' ? 0.55 : 0.12,
         })
     );
+    const candyRed = new THREE.MeshStandardMaterial({ color: 0xe63946, roughness: 0.25 });
+    const candyWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25 });
+    const miniCube = new THREE.BoxGeometry(v * 0.28, v * 0.28, v * 0.28);
+
     let oIdx = 0;
     for (let i = 2; i < edgePositions.length; i += 6) {
       const ep = edgePositions[i];
       if (ep.layer % 2 !== 0) continue;
-      const orn = new THREE.Mesh(ornGeo, mats[oIdx % mats.length]);
       const outX = ep.x === 0 ? 0 : Math.sign(ep.x) * v * 0.56;
       const outZ = ep.z === 0 ? 0 : Math.sign(ep.z) * v * 0.56;
-      orn.position.set(ep.x * v + outX, (startLayerY + ep.y + 0.35) * v, ep.z * v + outZ);
-      orn.castShadow = enableShadows;
-      treeGroup.add(orn);
+      const px = ep.x * v + outX;
+      const py = (startLayerY + ep.y + 0.35) * v;
+      const pz = ep.z * v + outZ;
+
+      if (isCandyLike && oIdx % 2 === 0) {
+        const caneGrp = new THREE.Group();
+        caneGrp.position.set(px, py, pz);
+        const segs: [number, number, boolean][] = [
+          [0, -1, true],
+          [0, 0, false],
+          [0, 1, true],
+          [1, 1, false],
+        ];
+        for (const [cx, cy, isRed] of segs) {
+          const m = new THREE.Mesh(miniCube, isRed ? candyRed : candyWhite);
+          m.position.set(cx * v * 0.28, cy * v * 0.28, 0);
+          caneGrp.add(m);
+        }
+        caneGrp.lookAt(px * 2, py, pz * 2);
+        treeGroup.add(caneGrp);
+      } else {
+        const orn = new THREE.Mesh(ornGeo, mats[oIdx % mats.length]);
+        orn.position.set(px, py, pz);
+        orn.castShadow = enableShadows;
+        treeGroup.add(orn);
+      }
       oIdx++;
     }
   }
 
   const topY = (startLayerY + layerRadii.length) * v;
   return { treeGroup, bulbMeshes, topY };
+}
+
+/**
+ * Builds glossy 3D clickable social media medallion ornaments hung across the front
+ * branches of the tree so visitors can see and click social links directly on the tree.
+ */
+function buildSocialOrnaments(
+  config: TreeConfig,
+  isMinecraft: boolean,
+  isSoftwareGl: boolean
+): THREE.Group[] {
+  const socialLinks = config.socialLinks;
+  if (!socialLinks) return [];
+
+  const entries: [SocialPlatformId, string][] = [];
+  for (const p of SOCIAL_PLATFORMS) {
+    const url = socialLinks[p.id];
+    if (url && url.startsWith('https://')) {
+      entries.push([p.id, url]);
+    }
+  }
+  if (entries.length === 0) return [];
+
+  // Hand-tuned prominent front-facing ornament slots on the tree silhouette (+Z hemisphere)
+  const slots: { angle: number; y: number; r: number }[] = [
+    { angle: Math.PI * 0.5, y: 1.92, r: 0.92 },   // center hero medallion
+    { angle: Math.PI * 0.34, y: 1.46, r: 1.09 },  // front-right mid
+    { angle: Math.PI * 0.66, y: 1.46, r: 1.09 },  // front-left mid
+    { angle: Math.PI * 0.42, y: 2.38, r: 0.72 },  // upper-right
+    { angle: Math.PI * 0.58, y: 2.38, r: 0.72 },  // upper-left
+    { angle: Math.PI * 0.22, y: 1.06, r: 1.24 },  // lower-right
+    { angle: Math.PI * 0.78, y: 1.06, r: 1.24 },  // lower-left
+  ];
+
+  const goldMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe2b857,
+    roughness: 0.2,
+    metalness: 0.85,
+    clearcoat: 0.75,
+  });
+
+  const medallions: THREE.Group[] = [];
+
+  entries.forEach(([platform, url], idx) => {
+    const slot = slots[idx % slots.length];
+    const medGroup = new THREE.Group();
+    medGroup.name = `social_ornament_${platform}`;
+
+    const radiusBoost = isMinecraft ? 0.14 : 0.06;
+    const r = slot.r + radiusBoost;
+    const x = Math.cos(slot.angle) * r;
+    const z = Math.sin(slot.angle) * r;
+    const y = PEDESTAL_HEIGHT + slot.y;
+
+    medGroup.position.set(x, y, z);
+    medGroup.lookAt(x * 2.2, y, z * 2.2);
+
+    const logoTex = getSocialLogoTexture(platform);
+    const faceMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      map: logoTex,
+      roughness: 0.14,
+      metalness: 0.08,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      emissive: new THREE.Color('#ffffff'),
+      emissiveMap: logoTex,
+      emissiveIntensity: 0.18,
+    });
+
+    if (isMinecraft) {
+      const tileGeo = new THREE.BoxGeometry(0.32, 0.32, 0.075);
+      const tile = new THREE.Mesh(tileGeo, [goldMat, goldMat, goldMat, goldMat, faceMat, faceMat]);
+      tile.castShadow = !isSoftwareGl;
+      medGroup.add(tile);
+
+      const hook = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.08), goldMat);
+      hook.position.y = 0.19;
+      medGroup.add(hook);
+    } else {
+      const discGeo = new THREE.CylinderGeometry(0.165, 0.165, 0.052, 28);
+      discGeo.rotateX(Math.PI / 2);
+      const disc = new THREE.Mesh(discGeo, goldMat);
+      disc.castShadow = !isSoftwareGl;
+      medGroup.add(disc);
+
+      // Upright front & back CircleGeometry faces ensure brand logos always align +Y up
+      const faceGeo = new THREE.CircleGeometry(0.158, 28);
+      const frontFace = new THREE.Mesh(faceGeo, faceMat);
+      frontFace.position.z = 0.027;
+      medGroup.add(frontFace);
+
+      const backFace = new THREE.Mesh(faceGeo, faceMat);
+      backFace.position.z = -0.027;
+      backFace.rotation.y = Math.PI;
+      medGroup.add(backFace);
+
+      // Gold metallic bezel ring framing the social logo
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.018, 10, 32), goldMat);
+      medGroup.add(rim);
+
+      // Ornament hanging cap & eyelet at top
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.04, 0.048, 12), goldMat);
+      cap.position.y = 0.185;
+      medGroup.add(cap);
+
+      const loop = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.008, 8, 16), goldMat);
+      loop.position.y = 0.22;
+      medGroup.add(loop);
+    }
+
+    medGroup.userData = {
+      socialPlatform: platform,
+      socialUrl: url,
+      baseY: y,
+      phase: idx * 1.15,
+    };
+    medGroup.traverse((child) => {
+      child.userData.socialPlatform = platform;
+      child.userData.socialUrl = url;
+    });
+
+    medallions.push(medGroup);
+  });
+
+  return medallions;
 }
 
 export function buildTreeAssembly(
@@ -673,21 +953,33 @@ export function buildTreeAssembly(
   const pedestal = buildPedestal(config.baseStyle, isSoftwareGl, maxAnisotropy);
   root.add(pedestal);
 
+  // Content group holds tree foliage + topper + social medallions for smooth drop-in entrance
+  const treeContentGroup = new THREE.Group();
+  treeContentGroup.name = 'nochebuena_tree_content';
+  root.add(treeContentGroup);
+
   const isMinecraft = config.style === 'minecraft';
   const built = isMinecraft
     ? buildMinecraftTree(config, isSoftwareGl)
     : buildCeramicTree(config, isSoftwareGl);
 
   built.treeGroup.position.y = PEDESTAL_HEIGHT;
-  root.add(built.treeGroup);
+  treeContentGroup.add(built.treeGroup);
 
   const topperGroup = buildTopperShapeMesh(config.topper, isMinecraft, isSoftwareGl);
   topperGroup.position.y = PEDESTAL_HEIGHT + built.topY - 0.04;
-  root.add(topperGroup);
+  treeContentGroup.add(topperGroup);
+
+  const socialMeshes = buildSocialOrnaments(config, isMinecraft, isSoftwareGl);
+  for (const med of socialMeshes) {
+    treeContentGroup.add(med);
+  }
 
   return {
     group: root,
+    treeContentGroup,
     bulbMeshes: built.bulbMeshes,
+    socialMeshes,
     topperGroup,
     pedestalTopY: PEDESTAL_HEIGHT,
   };

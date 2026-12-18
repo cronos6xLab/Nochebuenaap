@@ -5,6 +5,7 @@ import {
   buildTreeShareUrl,
   computeGiftPlacement,
   describeGiftBox,
+  extractSocialDisplayHandle,
   generateAccessCode,
   generateTreeId,
   getGiftDisplayLabel,
@@ -12,6 +13,8 @@ import {
   isValidAccessCodeFormat,
   isValidEntityId,
   normalizeAccessCode,
+  normalizeSocialUrl,
+  sanitizeSocialLinks,
   sha256Hex,
   validateGiftDraft,
   validateTreeOwnerName,
@@ -142,4 +145,30 @@ test('Instagram Story copy and file name helpers format cleanly', () => {
 
   assert.equal(buildStoryFileName('Sofía Muñoz'), 'historia-nochebuena-sofia-munoz.jpg');
   assert.equal(buildStoryFileName('🎄'), 'historia-nochebuena-mi-arbol.jpg');
+});
+
+test('social URL normalization converts handles, phone numbers, and URLs safely while blocking unsafe schemes', () => {
+  assert.equal(normalizeSocialUrl('instagram', '@cronos6x'), 'https://instagram.com/cronos6x');
+  assert.equal(normalizeSocialUrl('tiktok', 'cronos6x'), 'https://www.tiktok.com/@cronos6x');
+  assert.equal(normalizeSocialUrl('whatsapp', '+52 55 1234 5678'), 'https://wa.me/525512345678');
+  assert.equal(normalizeSocialUrl('x', 'https://x.com/cronos'), 'https://x.com/cronos');
+  assert.equal(normalizeSocialUrl('telegram', 'http://t.me/cronos'), 'https://t.me/cronos');
+  assert.equal(normalizeSocialUrl('instagram', 'javascript:alert(1)'), null);
+  assert.equal(normalizeSocialUrl('whatsapp', '123'), null);
+
+  const sanitized = sanitizeSocialLinks({
+    instagram: '@cronos6x',
+    facebook: 'javascript:alert(1)',
+    telegram: '@cronos_tg',
+  });
+  assert.deepEqual(sanitized, {
+    instagram: 'https://instagram.com/cronos6x',
+    telegram: 'https://t.me/cronos_tg',
+  });
+
+  assert.equal(extractSocialDisplayHandle('instagram', 'https://instagram.com/cronos6x'), '@cronos6x');
+  assert.equal(extractSocialDisplayHandle('whatsapp', 'https://wa.me/525512345678'), '+525512345678');
+
+  const snowDesc = describeGiftBox('cube', 'snowflakes', 'sky', 'silver', 'es');
+  assert.equal(snowDesc, 'Caja cubo copos color cielo, lazo plata');
 });

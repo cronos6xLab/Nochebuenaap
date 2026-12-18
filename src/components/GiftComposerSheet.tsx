@@ -181,12 +181,12 @@ export function GiftComposerSheet({
                 </div>
               </div>
 
-              {/* Box Finish / Material */}
+              {/* Box Finish / Material & Wrapping Papers */}
               <div>
                 <div className="mb-2 text-[13px] font-medium text-[#2A352E]">
-                  {lang === 'es' ? 'Material' : 'Finish'}
+                  {lang === 'es' ? 'Papel y acabado' : 'Paper & Finish'}
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {GIFT_FINISHES.map((f) => {
                     const active = draft.finish === f.id;
                     return (
@@ -194,15 +194,15 @@ export function GiftComposerSheet({
                         key={f.id}
                         type="button"
                         onClick={() => onChangeDraft({ finish: f.id })}
-                        className={`rounded-xl px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
+                        className={`rounded-xl px-3 py-2 text-left transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#141D18] text-[#F6F6F2]'
                             : 'bg-[#E9E8E1] text-[#222B25] hover:bg-[#E1E0D8]'
                         }`}
                       >
-                        <div className="text-[13px] font-semibold">{f[lang]}</div>
+                        <div className="text-[12.5px] font-semibold leading-tight">{f[lang]}</div>
                         <div
-                          className={`text-[12px] italic ${
+                          className={`text-[11px] italic ${
                             active ? 'text-[#C8D0CA]' : 'text-[#626C64]'
                           }`}
                         >
@@ -240,7 +240,9 @@ export function GiftComposerSheet({
                         style={{
                           backgroundColor: swatch.hex,
                           border:
-                            swatch.id === 'cream' ? '1px solid rgba(23,33,27,0.18)' : 'none',
+                            swatch.id === 'cream' || swatch.id === 'gold'
+                              ? '1px solid rgba(23,33,27,0.2)'
+                              : 'none',
                         }}
                       />
                     );
@@ -280,7 +282,9 @@ export function GiftComposerSheet({
                         style={{
                           backgroundColor: swatch.hex,
                           border:
-                            swatch.id === 'cream' ? '1px solid rgba(23,33,27,0.18)' : 'none',
+                            swatch.id === 'cream' || swatch.id === 'silver'
+                              ? '1px solid rgba(23,33,27,0.2)'
+                              : 'none',
                         }}
                       />
                     );

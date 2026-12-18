@@ -5,6 +5,8 @@ import type {
   GiftShapeId,
   Language,
   RibbonColorId,
+  SocialLinks,
+  SocialPlatformId,
   TreeConfig,
   TreeStyle,
 } from '../types/tree';
@@ -13,6 +15,7 @@ import {
   GIFT_FINISHES,
   GIFT_SHAPES,
   RIBBON_COLORS,
+  SOCIAL_PLATFORMS,
 } from '../types/tree';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -405,6 +408,91 @@ export function formatCreatedDate(ms: number, lang: Language): string {
   }).format(date);
 }
 
+const VALID_SOCIAL_PLATFORMS = new Set<SocialPlatformId>(
+  SOCIAL_PLATFORMS.map((p) => p.id)
+);
+
+/**
+ * Converts a user handle (@user), phone number (for WhatsApp), bare domain,
+ * or full https:// URL into a strictly safe https:// URL (max 200 chars).
+ * Rejects javascript:, data:, http:// (upgrades to https://), or invalid strings.
+ */
+export function normalizeSocialUrl(
+  platform: SocialPlatformId,
+  rawInput: string
+): string | null {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return null;
+
+  // Reject dangerous schemes immediately
+  if (/^(javascript|data|vbscript|file):/i.test(trimmed)) {
+    return null;
+  }
+
+  let candidate = trimmed;
+
+  if (/^https?:\/\//i.test(candidate)) {
+    candidate = candidate.replace(/^http:\/\//i, 'https://');
+  } else if (/^(www\.)?[a-z0-9-]+\.[a-z]{2,}(\/|$)/i.test(candidate)) {
+    candidate = `https://${candidate}`;
+  } else if (platform === 'whatsapp') {
+    const digits = candidate.replace(/[^\d]/g, '');
+    if (digits.length < 7 || digits.length > 16) return null;
+    candidate = `https://wa.me/${digits}`;
+  } else {
+    const cleanHandle = candidate
+      .replace(/^@+/, '')
+      .replace(/\s+/g, '')
+      .replace(/[^a-zA-Z0-9._/-]/g, '');
+    if (!cleanHandle) return null;
+    const meta = SOCIAL_PLATFORMS.find((p) => p.id === platform);
+    if (!meta) return null;
+    candidate = `${meta.baseUrl}${cleanHandle}`;
+  }
+
+  if (candidate.length < 8 || candidate.length > 200) return null;
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:' || !parsed.hostname.includes('.')) {
+      return null;
+    }
+    return parsed.toString().slice(0, 200);
+  } catch {
+    return null;
+  }
+}
+
+export function sanitizeSocialLinks(raw?: Record<string, unknown> | SocialLinks | null): SocialLinks {
+  const clean: SocialLinks = {};
+  if (!raw || typeof raw !== 'object') return clean;
+  for (const [key, val] of Object.entries(raw)) {
+    if (!VALID_SOCIAL_PLATFORMS.has(key as SocialPlatformId)) continue;
+    if (typeof val !== 'string') continue;
+    const normalized = normalizeSocialUrl(key as SocialPlatformId, val);
+    if (normalized) {
+      clean[key as SocialPlatformId] = normalized;
+    }
+  }
+  return clean;
+}
+
+export function extractSocialDisplayHandle(platform: SocialPlatformId, url: string): string {
+  try {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/^\/+|\/+$/g, '');
+    if (platform === 'whatsapp' && path) {
+      return `+${path}`;
+    }
+    if (path) {
+      return path.startsWith('@') ? path : `@${path}`;
+    }
+    return parsed.hostname;
+  } catch {
+    return url;
+  }
+}
+
 export function sanitizeTreeConfig(config: Partial<TreeConfig>, fallback: TreeConfig): TreeConfig {
   return {
     style: config.style ?? fallback.style,
@@ -415,5 +503,6 @@ export function sanitizeTreeConfig(config: Partial<TreeConfig>, fallback: TreeCo
     baseStyle: config.baseStyle ?? fallback.baseStyle,
     environment: config.environment ?? fallback.environment,
     weather: config.weather ?? fallback.weather,
+    socialLinks: sanitizeSocialLinks(config.socialLinks ?? fallback.socialLinks),
   };
 }

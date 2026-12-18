@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Box,
+  Check,
   ChevronDown,
   ChevronUp,
   CloudSnow,
@@ -8,6 +9,7 @@ import {
   Heart,
   Maximize2,
   Moon,
+  Share2,
   Sparkles,
   Star,
   Sun,
@@ -19,16 +21,23 @@ import {
   getSwatchLabel,
   LIGHT_OPTIONS,
   ORNAMENT_OPTIONS,
+  SOCIAL_PLATFORMS,
   TOPPER_OPTIONS,
   TREE_COLORS,
   WEATHER_OPTIONS,
   type EnvironmentId,
   type Language,
+  type SocialLinks,
+  type SocialPlatformId,
   type TopperId,
   type TreeConfig,
 } from '../types/tree';
 import type { EditorFocusArea } from '../three/TreeSceneCanvas';
-import { validateTreeOwnerName } from '../utils/treeLogic';
+import {
+  extractSocialDisplayHandle,
+  normalizeSocialUrl,
+  validateTreeOwnerName,
+} from '../utils/treeLogic';
 
 interface TreeCustomizerSheetProps {
   mode: 'create' | 'edit';
@@ -45,7 +54,7 @@ interface TreeCustomizerSheetProps {
   onClose: () => void;
 }
 
-type CustomizerTab = 'tree' | 'decor' | 'scene';
+type CustomizerTab = 'tree' | 'decor' | 'scene' | 'social';
 
 function TopperGlyph({ id }: { id: TopperId }) {
   if (id === 'star') return <Star className="h-5 w-5" strokeWidth={1.6} />;
@@ -98,6 +107,20 @@ export function TreeCustomizerSheet({
   const [activeTab, setActiveTab] = useState<CustomizerTab>('tree');
   const [expanded, setExpanded] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [socialDrafts, setSocialDrafts] = useState<Partial<Record<SocialPlatformId, string>>>(() => {
+    const initial: Partial<Record<SocialPlatformId, string>> = {};
+    if (config.socialLinks) {
+      for (const p of SOCIAL_PLATFORMS) {
+        const url = config.socialLinks[p.id];
+        if (url) {
+          initial[p.id] = extractSocialDisplayHandle(p.id, url);
+        }
+      }
+    }
+    return initial;
+  });
+
+  const activeSocialCount = Object.keys(config.socialLinks ?? {}).length;
 
   const selectedColorLabel = getSwatchLabel(TREE_COLORS, config.treeColor, lang);
   const selectedTopperLabel =
@@ -114,11 +137,23 @@ export function TreeCustomizerSheet({
 
   const handleTabChange = (tab: CustomizerTab) => {
     setActiveTab(tab);
-    if (tab === 'decor') {
+    if (tab === 'decor' || tab === 'social') {
       onChangeFocus('lights');
     } else {
       onChangeFocus('full');
     }
+  };
+
+  const handleSocialInputChange = (platform: SocialPlatformId, rawValue: string) => {
+    setSocialDrafts((prev) => ({ ...prev, [platform]: rawValue }));
+    const nextLinks: SocialLinks = { ...(config.socialLinks ?? {}) };
+    const normalized = normalizeSocialUrl(platform, rawValue);
+    if (normalized) {
+      nextLinks[platform] = normalized;
+    } else {
+      delete nextLinks[platform];
+    }
+    onChangeConfig({ socialLinks: nextLinks });
   };
 
   const handleFormSubmit = (e: React.FormEvent) => {
@@ -239,26 +274,38 @@ export function TreeCustomizerSheet({
             </button>
           </div>
 
-          {/* Section Tabs (Touch-friendly 38px+ height) */}
-          <div className="mt-2.5 grid grid-cols-3 gap-1 rounded-xl bg-[#EAE9E2] p-1">
+          {/* Section Tabs (Touch-friendly 38px+ height, 4 clear sections) */}
+          <div className="mt-2.5 grid grid-cols-4 gap-1 rounded-xl bg-[#EAE9E2] p-1">
             {(
               [
-                { id: 'tree', es: 'Árbol y estilo', en: 'Tree & Style' },
-                { id: 'decor', es: 'Luces y adornos', en: 'Lights & Trim' },
-                { id: 'scene', es: 'Fondo y base', en: 'Scene & Base' },
+                { id: 'tree', es: 'Árbol', en: 'Tree' },
+                { id: 'decor', es: 'Adornos', en: 'Trim' },
+                { id: 'scene', es: 'Fondo', en: 'Scene' },
+                { id: 'social', es: 'Redes', en: 'Social' },
               ] as const
             ).map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => handleTabChange(tab.id)}
-                className={`min-h-[38px] rounded-lg px-2 py-2 text-[12px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                className={`relative min-h-[38px] rounded-lg px-1.5 py-2 text-[12px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
                   activeTab === tab.id
                     ? 'bg-[#141D18] text-[#F6F6F2]'
                     : 'text-[#4B554E] hover:text-[#17211B]'
                 }`}
               >
-                {tab[lang]}
+                <span>{tab[lang]}</span>
+                {tab.id === 'social' && activeSocialCount > 0 && (
+                  <span
+                    className={`ml-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-bold ${
+                      activeTab === 'social'
+                        ? 'bg-[#F6F6F2] text-[#141D18]'
+                        : 'bg-[#1A3124] text-[#F6F6F2]'
+                    }`}
+                  >
+                    {activeSocialCount}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -395,7 +442,9 @@ export function TreeCustomizerSheet({
                         style={{
                           backgroundColor: swatch.hex,
                           border:
-                            swatch.id === 'cream' ? '1px solid rgba(23,33,27,0.18)' : 'none',
+                            swatch.id === 'cream' || swatch.id === 'snowwhite'
+                              ? '1px solid rgba(23,33,27,0.22)'
+                              : 'none',
                         }}
                       />
                     );
@@ -658,6 +707,89 @@ export function TreeCustomizerSheet({
                 </div>
               </div>
             </>
+          )}
+
+          {activeTab === 'social' && (
+            <div className="space-y-3 pb-2">
+              <div className="flex items-start gap-2.5 rounded-xl bg-[#EAE9E2] px-3.5 py-2.5 text-[12px] leading-relaxed text-[#3D4740]">
+                <Share2 className="mt-0.5 h-4 w-4 shrink-0 text-[#1A3124]" />
+                <p>
+                  {lang === 'es'
+                    ? 'Cuelga tus redes sociales como adornos 3D en el árbol. Quienes entren podrán dar clic en los logos para ir directo a tu perfil.'
+                    : 'Hang your social profiles as 3D medallion ornaments on your tree. Visitors can tap them to visit your links.'}
+                </p>
+              </div>
+
+              <div className="space-y-2.5">
+                {SOCIAL_PLATFORMS.map((platform) => {
+                  const rawVal = socialDrafts[platform.id] ?? '';
+                  const savedUrl = config.socialLinks?.[platform.id];
+                  const isConnected = Boolean(savedUrl);
+
+                  return (
+                    <div
+                      key={platform.id}
+                      className="flex items-center gap-2.5 rounded-xl border border-[#17211B]/12 bg-[#FFFFFF]/70 px-3 py-2"
+                    >
+                      <span
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[12px] font-bold text-white shadow-sm"
+                        style={{ backgroundColor: platform.color }}
+                        aria-hidden="true"
+                      >
+                        {platform.id === 'instagram'
+                          ? 'IG'
+                          : platform.id === 'tiktok'
+                            ? 'TT'
+                            : platform.id === 'facebook'
+                              ? 'f'
+                              : platform.id === 'whatsapp'
+                                ? 'WA'
+                                : platform.id === 'x'
+                                  ? 'X'
+                                  : platform.id === 'telegram'
+                                    ? 'TG'
+                                    : 'YT'}
+                      </span>
+
+                      <div className="min-w-0 flex-1">
+                        <label
+                          htmlFor={`social-input-${platform.id}`}
+                          className="flex items-center justify-between text-[11px] font-semibold text-[#3C463F]"
+                        >
+                          <span>{platform.label}</span>
+                          {isConnected && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#1F7A54]">
+                              <Check className="h-3 w-3" />
+                              {lang === 'es' ? 'En el árbol' : 'On tree'}
+                            </span>
+                          )}
+                        </label>
+                        <input
+                          id={`social-input-${platform.id}`}
+                          type="text"
+                          value={rawVal}
+                          onFocus={() => onChangeFocus('lights')}
+                          onChange={(e) => handleSocialInputChange(platform.id, e.target.value)}
+                          placeholder={platform.placeholder}
+                          className="mt-0.5 w-full bg-transparent text-base text-[#17211B] placeholder:text-[#8E9690] focus:outline-none"
+                        />
+                      </div>
+
+                      {rawVal && (
+                        <button
+                          type="button"
+                          onClick={() => handleSocialInputChange(platform.id, '')}
+                          aria-label={`Quitar ${platform.label}`}
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#6B746D] hover:bg-[#17211B]/8 hover:text-[#17211B] cursor-pointer"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           )}
 
           {displayedError && (

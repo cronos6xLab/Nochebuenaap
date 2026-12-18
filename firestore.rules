@@ -30,7 +30,8 @@ service cloud.firestore {
 
     function isValidTreeColor(val) {
       return val is string && val in [
-        'pine', 'sage', 'midnight', 'burgundy', 'cream', 'plum', 'rose', 'teal', 'lavender'
+        'pine', 'emerald', 'sage', 'mint', 'midnight', 'sapphire', 'teal',
+        'burgundy', 'cherry', 'rose', 'plum', 'lavender', 'gold', 'cream', 'snowwhite'
       ];
     }
 
@@ -43,7 +44,10 @@ service cloud.firestore {
     }
 
     function isValidOrnaments(val) {
-      return val is string && val in ['classic', 'pastel', 'gold', 'frost', 'none'];
+      return val is string && val in [
+        'classic', 'candy', 'gingerbread', 'ruby', 'emerald',
+        'rainbow', 'pastel', 'gold', 'frost', 'none'
+      ];
     }
 
     function isValidBaseStyle(val) {
@@ -64,19 +68,43 @@ service cloud.firestore {
 
     function isValidGiftFinish(val) {
       return val is string && val in [
-        'matte', 'glossy', 'metallic', 'holographic', 'dots', 'stripes', 'stars'
+        'matte', 'glossy', 'metallic', 'holographic',
+        'snowflakes', 'plaid', 'candy', 'trees',
+        'dots', 'stripes', 'stars'
       ];
     }
 
     function isValidBoxColor(val) {
       return val is string && val in [
-        'wax', 'rose', 'mustard', 'sage', 'pine', 'teal', 'navy',
-        'lavender', 'plum', 'burgundy', 'cream', 'obsidian'
+        'wax', 'crimson', 'coral', 'rose', 'mustard', 'gold',
+        'sage', 'mint', 'emerald', 'pine', 'teal', 'sky',
+        'navy', 'lavender', 'plum', 'burgundy', 'cream', 'obsidian'
       ];
     }
 
     function isValidRibbonColor(val) {
-      return val is string && val in ['brass', 'silver', 'cream', 'rose', 'wax', 'pine', 'black'];
+      return val is string && val in [
+        'brass', 'gold', 'silver', 'cream', 'rose',
+        'wax', 'emerald', 'pine', 'navy', 'black'
+      ];
+    }
+
+    function isValidHttpsUrl(u) {
+      return u is string && u.size() >= 8 && u.size() <= 200 && u.matches('^https://.*');
+    }
+
+    function isValidSocialLinks(links) {
+      return links is map
+        && links.keys().hasOnly([
+          'instagram', 'tiktok', 'facebook', 'whatsapp', 'x', 'telegram', 'youtube'
+        ])
+        && (!('instagram' in links) || isValidHttpsUrl(links.instagram))
+        && (!('tiktok' in links) || isValidHttpsUrl(links.tiktok))
+        && (!('facebook' in links) || isValidHttpsUrl(links.facebook))
+        && (!('whatsapp' in links) || isValidHttpsUrl(links.whatsapp))
+        && (!('x' in links) || isValidHttpsUrl(links.x))
+        && (!('telegram' in links) || isValidHttpsUrl(links.telegram))
+        && (!('youtube' in links) || isValidHttpsUrl(links.youtube));
     }
 
     function isValidTree(data, treeId) {
@@ -87,7 +115,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'ownerName', 'style', 'treeColor', 'topper', 'lights', 'ornaments',
-          'baseStyle', 'environment', 'weather', 'unlockYear', 'lastReceiptId',
+          'baseStyle', 'environment', 'weather', 'socialLinks', 'unlockYear', 'lastReceiptId',
           'createdAt', 'updatedAt'
         ])
         && data.id == treeId
@@ -101,6 +129,7 @@ service cloud.firestore {
         && isValidBaseStyle(data.baseStyle)
         && isValidEnvironment(data.environment)
         && isValidWeather(data.weather)
+        && (!('socialLinks' in data) || isValidSocialLinks(data.socialLinks))
         && data.unlockYear is int && data.unlockYear >= 2024 && data.unlockYear <= 2100
         && isValidId(data.lastReceiptId)
         && data.createdAt is timestamp
@@ -185,7 +214,7 @@ service cloud.firestore {
         && incoming().lastReceiptId != existing().lastReceiptId
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'ownerName', 'style', 'treeColor', 'topper', 'lights', 'ornaments',
-          'baseStyle', 'environment', 'weather', 'lastReceiptId', 'updatedAt'
+          'baseStyle', 'environment', 'weather', 'socialLinks', 'lastReceiptId', 'updatedAt'
         ])
         && getAfter(/databases/$(database)/documents/trees/$(treeId)/editReceipts/$(incoming().lastReceiptId)).data.createdAt == request.time;
 

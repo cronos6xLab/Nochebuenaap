@@ -10,14 +10,33 @@
         "style": { "type": "string", "enum": ["ceramic", "minecraft"] },
         "treeColor": {
           "type": "string",
-          "enum": ["pine", "sage", "midnight", "burgundy", "cream", "plum", "rose", "teal", "lavender"]
+          "enum": [
+            "pine", "emerald", "sage", "mint", "midnight", "sapphire", "teal",
+            "burgundy", "cherry", "rose", "plum", "lavender", "gold", "cream", "snowwhite"
+          ]
         },
         "topper": { "type": "string", "enum": ["star", "diamond", "heart", "moon", "flower"] },
         "lights": { "type": "string", "enum": ["warm", "multicolor", "ice", "none"] },
-        "ornaments": { "type": "string", "enum": ["classic", "pastel", "gold", "frost", "none"] },
+        "ornaments": {
+          "type": "string",
+          "enum": ["classic", "candy", "gingerbread", "ruby", "emerald", "rainbow", "pastel", "gold", "frost", "none"]
+        },
         "baseStyle": { "type": "string", "enum": ["terrazzo", "wood", "snow", "marble", "minecraft"] },
         "environment": { "type": "string", "enum": ["studio", "night", "sunset", "aurora", "cabin"] },
         "weather": { "type": "string", "enum": ["none", "snow", "blizzard", "sparkles"] },
+        "socialLinks": {
+          "type": "object",
+          "description": "Optional map of social network ornament URLs (https:// only).",
+          "properties": {
+            "instagram": { "type": "string", "maxLength": 200 },
+            "tiktok": { "type": "string", "maxLength": 200 },
+            "facebook": { "type": "string", "maxLength": 200 },
+            "whatsapp": { "type": "string", "maxLength": 200 },
+            "x": { "type": "string", "maxLength": 200 },
+            "telegram": { "type": "string", "maxLength": 200 },
+            "youtube": { "type": "string", "maxLength": 200 }
+          }
+        },
         "unlockYear": { "type": "number" },
         "lastReceiptId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -70,13 +89,24 @@
         "shape": { "type": "string", "enum": ["cube", "tall", "flat", "hatbox", "bag"] },
         "finish": {
           "type": "string",
-          "enum": ["matte", "glossy", "metallic", "holographic", "dots", "stripes", "stars"]
+          "enum": [
+            "matte", "glossy", "metallic", "holographic",
+            "snowflakes", "plaid", "candy", "trees",
+            "dots", "stripes", "stars"
+          ]
         },
         "boxColor": {
           "type": "string",
-          "enum": ["wax", "rose", "mustard", "sage", "pine", "teal", "navy", "lavender", "plum", "burgundy", "cream", "obsidian"]
+          "enum": [
+            "wax", "crimson", "coral", "rose", "mustard", "gold",
+            "sage", "mint", "emerald", "pine", "teal", "sky",
+            "navy", "lavender", "plum", "burgundy", "cream", "obsidian"
+          ]
         },
-        "ribbonColor": { "type": "string", "enum": ["brass", "silver", "cream", "rose", "wax", "pine", "black"] },
+        "ribbonColor": {
+          "type": "string",
+          "enum": ["brass", "gold", "silver", "cream", "rose", "wax", "emerald", "pine", "navy", "black"]
+        },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": [
