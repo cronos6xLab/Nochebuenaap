@@ -1,21 +1,31 @@
 import {
   collection,
   doc,
+  getCountFromServer,
   getDoc,
+  getDocs,
   limit,
   onSnapshot,
   query,
   serverTimestamp,
+  startAfter,
   Timestamp,
   where,
   writeBatch,
+  type DocumentData,
+  type QueryDocumentSnapshot,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import {
+  BOX_COLORS,
   DEMO_TREE_GIFTS,
   DEMO_TREE_ID,
   DEMO_TREE_RECORD,
+  GIFT_BOW_STYLES,
+  GIFT_FINISHES,
+  GIFT_SHAPES,
+  RIBBON_COLORS,
   type GiftDraft,
   type GiftRecord,
   type Language,
@@ -25,9 +35,12 @@ import {
 import {
   generateAccessCode,
   generateRandomId,
+  generateSortableGiftId,
   generateTreeId,
   getDefaultUnlockYear,
+  GIFT_PAGE_SIZE,
   isValidEntityId,
+  MAX_VISIBLE_3D_GIFTS,
   normalizeAccessCode,
   resolveGiftSenderName,
   sanitizeSocialLinks,
@@ -343,29 +356,125 @@ export function subscribeToTree(
   );
 }
 
-export function subscribeToTreeGifts(
+export interface TreeGiftsSubscriptionPayload {
+  gifts: GiftRecord[];
+  lastDoc: QueryDocumentSnapshot<DocumentData> | null;
+  hasMore: boolean;
+}
+
+const DEMO_SYNTHETIC_NAMES = [
+  'Sofía', 'Diego', 'Camila', 'Mateo', 'Valentina', 'Lucas',
+  'Mariana', 'Andrés', 'Paula', 'Sebastián', 'Lucía', 'Amigo secreto',
+];
+const DEMO_SYNTHETIC_NOTES = [
+  '¡Feliz Navidad! Que el próximo año venga lleno de alegría y proyectos increíbles.',
+  'Gracias por tantos buenos momentos este año. ¡Un abrazo gigante!',
+  'Te dejo un detallito bajo el árbol para que lo abras el 25 de diciembre.',
+  '¡Felices fiestas! Que nunca falte la música, la comida rica y las risas.',
+  'Adivina quién te dejó esta cajita navideña. ¡Nos vemos pronto!',
+];
+
+function buildSyntheticDemoGift(idx: number): GiftRecord {
+  const shape = GIFT_SHAPES[idx % GIFT_SHAPES.length].id;
+  const finish = GIFT_FINISHES[(idx * 3) % GIFT_FINISHES.length].id;
+  const boxColor = BOX_COLORS[(idx * 5) % BOX_COLORS.length].id;
+  const ribbonColor = RIBBON_COLORS[(idx * 2) % RIBBON_COLORS.length].id;
+  const bowStyle = GIFT_BOW_STYLES[idx % GIFT_BOW_STYLES.length].id;
+  const senderName = DEMO_SYNTHETIC_NAMES[idx % DEMO_SYNTHETIC_NAMES.length];
+  return {
+    id: `demo-synth-${idx + 1}`,
+    treeId: DEMO_TREE_ID,
+    senderName,
+    message: DEMO_SYNTHETIC_NOTES[idx % DEMO_SYNTHETIC_NOTES.length],
+    shape,
+    finish,
+    boxColor,
+    ribbonColor,
+    bowStyle,
+    isSecretSanta: senderName === 'Amigo secreto',
+    createdAtMs: Date.now() - (idx + 7) * 3600_000,
+  };
+}
+
+function getDemoBaseGifts(demoTotal?: number): GiftRecord[] {
+  const extra = safeReadStorage<GiftRecord[]>(DEMO_GIFTS_KEY, []);
+  const combined = [...extra.slice().reverse(), ...DEMO_TREE_GIFTS];
+  if (!demoTotal || demoTotal <= combined.length) {
+    return combined;
+  }
+  const targetFirstPage = Math.min(demoTotal, MAX_VISIBLE_3D_GIFTS);
+  const out = [...combined];
+  for (let i = out.length; i < targetFirstPage; i++) {
+    out.push(buildSyntheticDemoGift(i));
+  }
+  return out;
+}
+
+export async function getTreeGiftCount(
   treeId: string,
-  onChange: (gifts: GiftRecord[]) => void,
-  onError?: (err: Error) => void
-): Unsubscribe {
+  demoTotalOverride?: number
+): Promise<number> {
   if (treeId === DEMO_TREE_ID) {
     const extra = safeReadStorage<GiftRecord[]>(DEMO_GIFTS_KEY, []);
-    onChange([...DEMO_TREE_GIFTS, ...extra]);
+    const baseCount = DEMO_TREE_GIFTS.length + extra.length;
+    if (demoTotalOverride && demoTotalOverride > baseCount) {
+      return demoTotalOverride;
+    }
+    return baseCount;
+  }
+
+  const path = `trees/${treeId}/gifts`;
+  try {
+    const q = query(
+      collection(db, 'trees', treeId, 'gifts'),
+      where('treeId', '==', treeId)
+    );
+    const snap = await getCountFromServer(q);
+    return snap.data().count;
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.LIST, path);
+    } catch {
+      // Fallback to loaded length if count aggregation is temporarily unavailable
+    }
+    return 0;
+  }
+}
+
+export function subscribeToTreeGifts(
+  treeId: string,
+  onChange: (payload: TreeGiftsSubscriptionPayload) => void,
+  onError?: (err: Error) => void,
+  options?: { demoTotal?: number }
+): Unsubscribe {
+  if (treeId === DEMO_TREE_ID) {
+    const firstPage = getDemoBaseGifts(options?.demoTotal);
+    const total = Math.max(firstPage.length, options?.demoTotal ?? firstPage.length);
+    onChange({
+      gifts: firstPage,
+      lastDoc: null,
+      hasMore: total > firstPage.length,
+    });
     return () => {};
   }
   const path = `trees/${treeId}/gifts`;
   const q = query(
     collection(db, 'trees', treeId, 'gifts'),
     where('treeId', '==', treeId),
-    limit(60)
+    limit(MAX_VISIBLE_3D_GIFTS)
   );
   return onSnapshot(
     q,
     (snap) => {
       const list = snap.docs
         .map((d) => mapGiftDoc(d.id, d.data() as Record<string, unknown>))
-        .sort((a, b) => a.createdAtMs - b.createdAtMs);
-      onChange(list);
+        .sort((a, b) => b.createdAtMs - a.createdAtMs);
+      const lastDoc = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+      onChange({
+        gifts: list,
+        lastDoc,
+        hasMore: snap.docs.length >= MAX_VISIBLE_3D_GIFTS,
+      });
     },
     (error) => {
       if (onError) onError(error);
@@ -378,12 +487,58 @@ export function subscribeToTreeGifts(
   );
 }
 
+export async function fetchMoreTreeGifts(
+  treeId: string,
+  cursorDoc: QueryDocumentSnapshot<DocumentData> | null,
+  loadedCount: number,
+  options?: { demoTotal?: number; pageSize?: number }
+): Promise<TreeGiftsSubscriptionPayload> {
+  const pageSize = options?.pageSize ?? GIFT_PAGE_SIZE;
+
+  if (treeId === DEMO_TREE_ID) {
+    const total = options?.demoTotal ?? loadedCount;
+    if (loadedCount >= total) {
+      return { gifts: [], lastDoc: null, hasMore: false };
+    }
+    const end = Math.min(total, loadedCount + pageSize);
+    const batch: GiftRecord[] = [];
+    for (let i = loadedCount; i < end; i++) {
+      batch.push(buildSyntheticDemoGift(i));
+    }
+    return { gifts: batch, lastDoc: null, hasMore: end < total };
+  }
+
+  if (!cursorDoc) {
+    return { gifts: [], lastDoc: null, hasMore: false };
+  }
+
+  const path = `trees/${treeId}/gifts`;
+  try {
+    const q = query(
+      collection(db, 'trees', treeId, 'gifts'),
+      where('treeId', '==', treeId),
+      startAfter(cursorDoc),
+      limit(pageSize)
+    );
+    const snap = await getDocs(q);
+    const list = snap.docs.map((d) => mapGiftDoc(d.id, d.data() as Record<string, unknown>));
+    const nextCursor = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+    return {
+      gifts: list,
+      lastDoc: nextCursor,
+      hasMore: snap.docs.length >= pageSize,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
 export async function addGiftToTree(
   treeId: string,
   draft: GiftDraft,
   lang: Language = 'es'
 ): Promise<GiftRecord> {
-  const giftId = generateRandomId('gift');
+  const giftId = generateSortableGiftId();
   const senderToken = generateRandomId('tok') + generateRandomId('sec');
   const senderTokenHash = await sha256Hex(senderToken);
   const cleanSender = resolveGiftSenderName(draft, lang);

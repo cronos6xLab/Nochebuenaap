@@ -9,7 +9,7 @@ import {
   type SocialPlatformId,
   type TreeConfig,
 } from '../types/tree';
-import { computeGiftPlacement } from '../utils/treeLogic';
+import { computeGiftPlacement, MAX_VISIBLE_3D_GIFTS } from '../utils/treeLogic';
 import { buildGiftMesh } from './giftBuilder';
 import { buildTreeAssembly, type BuiltTreeRig } from './treeBuilder';
 import {
@@ -890,7 +890,8 @@ export function TreeSceneCanvas({
       giftGroups = [];
 
       const pedestalY = currentTreeRig?.pedestalTopY ?? 0.24;
-      const list = giftsRef.current;
+      // Hard cap on 3D rendered & animated gift boxes so thousands of gifts never lag the browser
+      const list = giftsRef.current.slice(0, MAX_VISIBLE_3D_GIFTS);
       const inTreeView = framingModeRef.current === 'tree';
       const nextKnown = new Set<string>();
       const triggerCascade = inTreeView && list.length > 0 && (forceDropAll || pendingGiftDrop);
@@ -898,17 +899,22 @@ export function TreeSceneCanvas({
         pendingGiftDrop = false;
       }
 
+      // Keep full drop-in waterfall snappy (<= 1.65s total stagger) even at the 60-gift cap
+      const cascadeSpan = Math.min(1.65, Math.max(0.1, (list.length - 1) * 0.085));
+
       list.forEach((gift, index) => {
         nextKnown.add(gift.id);
         const placement = computeGiftPlacement(index, list.length, configRef.current.style);
+        // Disable shadow casting on outer-ring boxes beyond 24 to keep 60fps smooth on mobile GPUs
+        const lightWeightShadow = isSoftwareGl || index >= 24;
         const meshGroup = buildGiftMesh(
           gift,
           configRef.current.style,
-          isSoftwareGl,
+          lightWeightShadow,
           maxAnisotropy,
-          true
+          placement.yOffset === 0
         );
-        const landedY = pedestalY + 0.004;
+        const landedY = pedestalY + 0.004 + placement.yOffset;
         meshGroup.position.set(placement.x, landedY, placement.z);
         meshGroup.rotation.y = placement.rotationY;
         meshGroup.scale.setScalar(placement.scale);
@@ -927,11 +933,13 @@ export function TreeSceneCanvas({
           meshGroup.userData.tiltZ = preserved.tiltZ;
           meshGroup.position.y = preserved.dropFromY;
         } else if (shouldDrop) {
-          const staggerDelay = triggerCascade ? 0.12 + Math.min(index, 14) * 0.095 : 0.04;
-          const dropFromY = landedY + 5.6 + (index % 3) * 0.45;
+          const staggerDelay = triggerCascade
+            ? 0.1 + (list.length > 1 ? (index / (list.length - 1)) * cascadeSpan : 0)
+            : 0.04;
+          const dropFromY = landedY + 5.4 + (index % 3) * 0.42;
           const tiltSign = index % 2 === 0 ? 1 : -1;
           meshGroup.userData.dropStart = clockTime + staggerDelay;
-          meshGroup.userData.dropDuration = 0.92;
+          meshGroup.userData.dropDuration = list.length > 24 ? 0.82 : 0.92;
           meshGroup.userData.dropFromY = dropFromY;
           meshGroup.userData.tiltX = tiltSign * 0.24;
           meshGroup.userData.tiltZ = -tiltSign * 0.18;
@@ -1541,6 +1549,7 @@ export function TreeSceneCanvas({
       data-environment={config.environment}
       data-weather={config.weather}
       data-gifts-count={gifts.length}
+      data-visible-3d-gifts={Math.min(gifts.length, MAX_VISIBLE_3D_GIFTS)}
       data-social-count={Object.keys(config.socialLinks ?? {}).length}
     >
       <div ref={mountRef} className="h-full w-full" />

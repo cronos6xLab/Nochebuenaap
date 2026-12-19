@@ -31,14 +31,17 @@ import {
   type TreeConfig,
   type TreeRecord,
 } from './types/tree';
+import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import {
   addGiftToTree,
   createTree,
   deleteOwnGift,
+  fetchMoreTreeGifts,
   getOwnedTreeForId,
   getOwnedTrees,
   getSentGiftForTree,
   getTreeById,
+  getTreeGiftCount,
   resolveTreeByAccessCode,
   subscribeToTree,
   subscribeToTreeGifts,
@@ -48,8 +51,12 @@ import {
 import {
   extractSocialDisplayHandle,
   formatCreatedDate,
+  formatGiftCapBadge,
+  formatGiftNumber,
   getGiftDisplayLabel,
+  getGiftDisplaySummary,
   getUnlockStatus,
+  MAX_VISIBLE_3D_GIFTS,
 } from './utils/treeLogic';
 import { soundEngine } from './utils/soundEngine';
 import { TreeSceneCanvas, type EditorFocusArea } from './three/TreeSceneCanvas';
@@ -60,6 +67,7 @@ import { DonationSupportModal } from './components/DonationSupportModal';
 import { AccessCodeModal } from './components/AccessCodeModal';
 import { ShareTreeModal } from './components/ShareTreeModal';
 import { GiftDetailModal } from './components/GiftDetailModal';
+import { AllGiftsModal } from './components/AllGiftsModal';
 import { HelpModal } from './components/HelpModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
@@ -74,16 +82,27 @@ type ActiveOverlay =
   | 'donation'
   | 'help';
 
-function readUrlParams(): { treeId: string | null; previewOpen: boolean; autostart: boolean } {
+function readUrlParams(): {
+  treeId: string | null;
+  previewOpen: boolean;
+  autostart: boolean;
+  demoTotal?: number;
+} {
   if (typeof window === 'undefined') {
     return { treeId: null, previewOpen: false, autostart: false };
   }
   const params = new URLSearchParams(window.location.search);
   const rawTreeId = params.get('tree');
+  const rawDemoTotal = Number(params.get('demoTotal'));
+  const demoTotal =
+    Number.isFinite(rawDemoTotal) && rawDemoTotal > 0
+      ? Math.min(100000, Math.floor(rawDemoTotal))
+      : undefined;
   return {
     treeId: rawTreeId === 'demo-paola' ? DEMO_TREE_ID : rawTreeId,
     previewOpen: params.get('previewOpen') === '1',
     autostart: params.get('autostart') === '1',
+    demoTotal,
   };
 }
 
@@ -122,6 +141,14 @@ function NochebuenaApp() {
   );
   const [treeNotFound, setTreeNotFound] = useState(false);
   const [gifts, setGifts] = useState<GiftRecord[]>(isInitialDemo ? DEMO_TREE_GIFTS : []);
+  const [extraLoadedGifts, setExtraLoadedGifts] = useState<GiftRecord[]>([]);
+  const [totalGiftCount, setTotalGiftCount] = useState<number>(
+    isInitialDemo ? (initialParams.demoTotal ?? DEMO_TREE_GIFTS.length) : 0
+  );
+  const [giftCursorDoc, setGiftCursorDoc] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMoreGifts, setHasMoreGifts] = useState<boolean>(false);
+  const [loadingMoreGifts, setLoadingMoreGifts] = useState<boolean>(false);
+  const [showAllGiftsModal, setShowAllGiftsModal] = useState<boolean>(false);
   const [sentGiftIdHere, setSentGiftIdHere] = useState<string | null>(null);
   const hasSentGiftHere = Boolean(sentGiftIdHere);
 
@@ -180,14 +207,26 @@ function NochebuenaApp() {
     if (view !== 'tree' || !activeTreeId) {
       setActiveTree(null);
       setGifts([]);
+      setExtraLoadedGifts([]);
+      setTotalGiftCount(0);
+      setGiftCursorDoc(null);
+      setHasMoreGifts(false);
+      setShowAllGiftsModal(false);
       setTreeLoading(false);
       setTreeNotFound(false);
       return;
     }
 
+    let cancelled = false;
     setTreeLoading(true);
     setTreeNotFound(false);
+    setExtraLoadedGifts([]);
+    setGiftCursorDoc(null);
+    setHasMoreGifts(false);
+    setShowAllGiftsModal(false);
     setSentGiftIdHere(getSentGiftForTree(activeTreeId)?.giftId ?? null);
+
+    const demoTotalOpt = activeTreeId === DEMO_TREE_ID ? initialParams.demoTotal : undefined;
 
     const unsubTree = subscribeToTree(
       activeTreeId,
@@ -206,15 +245,37 @@ function NochebuenaApp() {
       }
     );
 
-    const unsubGifts = subscribeToTreeGifts(activeTreeId, (list) => {
-      setGifts(list);
+    const unsubGifts = subscribeToTreeGifts(
+      activeTreeId,
+      ({ gifts: list, lastDoc, hasMore }) => {
+        setGifts(list);
+        setGiftCursorDoc((prev) => prev ?? lastDoc);
+        setHasMoreGifts(hasMore);
+        setTotalGiftCount((prev) => (hasMore ? Math.max(prev, list.length) : list.length));
+        if (hasMore || list.length >= MAX_VISIBLE_3D_GIFTS) {
+          void getTreeGiftCount(activeTreeId, demoTotalOpt).then((count) => {
+            if (!cancelled && count > 0) {
+              setTotalGiftCount(Math.max(count, list.length));
+            }
+          });
+        }
+      },
+      undefined,
+      { demoTotal: demoTotalOpt }
+    );
+
+    void getTreeGiftCount(activeTreeId, demoTotalOpt).then((count) => {
+      if (!cancelled && count > 0) {
+        setTotalGiftCount((prev) => Math.max(prev, count));
+      }
     });
 
     return () => {
+      cancelled = true;
       unsubTree();
       unsubGifts();
     };
-  }, [view, activeTreeId]);
+  }, [view, activeTreeId, initialParams.demoTotal]);
 
   // Cleanup audio on unmount
   useEffect(() => {
@@ -244,12 +305,25 @@ function NochebuenaApp() {
     return draftTreeConfig;
   }, [overlay, draftTreeConfig, view, activeTree]);
 
+  // Top capped gifts rendered in 3D (strictly <= MAX_VISIBLE_3D_GIFTS = 60)
   const sceneGifts: GiftRecord[] = useMemo(() => {
     if (view === 'landing') {
       return HERO_SHOWCASE_GIFTS;
     }
-    return gifts;
+    return gifts.slice(0, MAX_VISIBLE_3D_GIFTS);
   }, [view, gifts]);
+
+  // All loaded gifts (top 60 + any paginated batches opened inside AllGiftsModal)
+  const allLoadedGifts: GiftRecord[] = useMemo(() => {
+    if (extraLoadedGifts.length === 0) return gifts;
+    const seen = new Set(gifts.map((g) => g.id));
+    return [...gifts, ...extraLoadedGifts.filter((g) => !seen.has(g.id))];
+  }, [gifts, extraLoadedGifts]);
+
+  const giftSummary = useMemo(
+    () => getGiftDisplaySummary(gifts.length, Math.max(totalGiftCount, allLoadedGifts.length), MAX_VISIBLE_3D_GIFTS),
+    [gifts.length, totalGiftCount, allLoadedGifts.length]
+  );
 
   const envTheme = ENVIRONMENT_THEMES[sceneConfig.environment] ?? ENVIRONMENT_THEMES.studio;
   const isDarkEnv = envTheme.isDark;
@@ -378,7 +452,12 @@ function NochebuenaApp() {
     try {
       const created = await addGiftToTree(activeTreeId, giftDraft, lang);
       soundEngine.playGiftPlaced();
-      setGifts((prev) => (prev.some((g) => g.id === created.id) ? prev : [...prev, created]));
+      setGifts((prev) =>
+        prev.some((g) => g.id === created.id)
+          ? prev
+          : [created, ...prev].slice(0, MAX_VISIBLE_3D_GIFTS)
+      );
+      setTotalGiftCount((prev) => prev + 1);
       setSentGiftIdHere(created.id);
       setDonationAfterGift(true);
       setOverlay('donation');
@@ -393,6 +472,28 @@ function NochebuenaApp() {
     }
   };
 
+  const handleLoadMoreGifts = async () => {
+    if (!activeTreeId || loadingMoreGifts || !hasMoreGifts) return;
+    setLoadingMoreGifts(true);
+    try {
+      const demoTotalOpt = activeTreeId === DEMO_TREE_ID ? initialParams.demoTotal : undefined;
+      const res = await fetchMoreTreeGifts(activeTreeId, giftCursorDoc, allLoadedGifts.length, {
+        demoTotal: demoTotalOpt,
+      });
+      if (res.gifts.length > 0) {
+        setExtraLoadedGifts((prev) => [...prev, ...res.gifts]);
+      }
+      if (res.lastDoc) {
+        setGiftCursorDoc(res.lastDoc);
+      }
+      setHasMoreGifts(res.hasMore);
+    } catch {
+      // Handled gracefully
+    } finally {
+      setLoadingMoreGifts(false);
+    }
+  };
+
   const handleDeleteOwnGift = async () => {
     if (!activeTreeId || removingGift) return;
     setRemovingGift(true);
@@ -404,6 +505,7 @@ function NochebuenaApp() {
         if (activeTreeId === DEMO_TREE_ID && stored) {
           setGifts((prev) => prev.filter((g) => g.id !== stored.giftId));
         }
+        setTotalGiftCount((prev) => Math.max(0, prev - 1));
         setSentGiftIdHere(null);
       }
     } catch {
@@ -732,8 +834,8 @@ function NochebuenaApp() {
                       className={`text-[15px] font-semibold tabular-nums ${primaryTextClass}`}
                       data-testid="gift-count-label"
                     >
-                      {gifts.length}{' '}
-                      {gifts.length === 1
+                      {formatGiftNumber(giftSummary.totalGifts)}{' '}
+                      {giftSummary.totalGifts === 1
                         ? lang === 'es'
                           ? 'regalo bajo el árbol'
                           : 'gift under the tree'
@@ -741,6 +843,14 @@ function NochebuenaApp() {
                           ? 'regalos bajo el árbol'
                           : 'gifts under the tree'}
                     </p>
+                    {giftSummary.isCapped && (
+                      <p
+                        className={`mt-0.5 text-[12px] font-medium tabular-nums ${secondaryTextClass}`}
+                        data-testid="gift-cap-notice"
+                      >
+                        {formatGiftCapBadge(giftSummary.visibleIn3D, giftSummary.totalGifts, lang)}
+                      </p>
+                    )}
                     <p className={`mt-0.5 text-[13px] ${secondaryTextClass}`}>
                       {unlockStatus.isUnlocked
                         ? lang === 'es'
@@ -752,20 +862,35 @@ function NochebuenaApp() {
                     </p>
                   </div>
 
-                  {gifts.length > 0 && (
-                    <span className={`text-[12px] ${secondaryTextClass}`}>
-                      {lang === 'es' ? 'Toca una caja 3D' : 'Tap any 3D box'}
-                    </span>
+                  {giftSummary.isCapped ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playSoftClick();
+                        setShowAllGiftsModal(true);
+                      }}
+                      className={`shrink-0 text-[12px] font-semibold underline underline-offset-4 transition-opacity hover:opacity-75 whitespace-nowrap cursor-pointer ${primaryTextClass}`}
+                    >
+                      {lang === 'es'
+                        ? `Ver todos (${formatGiftNumber(giftSummary.totalGifts)})`
+                        : `View all (${formatGiftNumber(giftSummary.totalGifts)})`}
+                    </button>
+                  ) : (
+                    gifts.length > 0 && (
+                      <span className={`text-[12px] ${secondaryTextClass}`}>
+                        {lang === 'es' ? 'Toca una caja 3D' : 'Tap any 3D box'}
+                      </span>
+                    )
                   )}
                 </div>
 
-                {/* Compact Tappable Gift Preview Strip (boxes visible now, messages locked until Dec 25) */}
+                {/* Compact Tappable Gift Preview Strip (capped to 60 in card; full list via Ver todos) */}
                 {gifts.length > 0 && (
                   <div
                     className="mt-2.5 flex gap-2 overflow-x-auto pb-1 no-scrollbar"
                     aria-label={lang === 'es' ? 'Regalos bajo el árbol' : 'Gifts under the tree'}
                   >
-                    {gifts.map((gift, index) => {
+                    {sceneGifts.map((gift, index) => {
                       const boxHex = getSwatchHex(BOX_COLORS, gift.boxColor, '#A42E22');
                       const ribbonHex = getSwatchHex(RIBBON_COLORS, gift.ribbonColor, '#B99752');
                       const chipLabel = getGiftDisplayLabel(gift.senderName, index, {
@@ -809,6 +934,25 @@ function NochebuenaApp() {
                         </button>
                       );
                     })}
+                    {giftSummary.isCapped && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playSoftClick();
+                          setShowAllGiftsModal(true);
+                        }}
+                        className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                          isDarkEnv
+                            ? 'border-white/20 bg-white/15 text-[#F5F5F0] hover:bg-white/22'
+                            : 'border-[#17211B]/16 bg-[#1A3124] text-[#F6F6F2] hover:bg-[#234130]'
+                        }`}
+                      >
+                        <span>
+                          +{formatGiftNumber(giftSummary.hiddenCount)}{' '}
+                          {lang === 'es' ? 'más' : 'more'}
+                        </span>
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -1035,6 +1179,28 @@ function NochebuenaApp() {
             setDonationAfterGift(false);
             setOverlay('none');
           }}
+        />
+      )}
+
+      {/* PAGINATED ALL-GIFTS BROWSER MODAL (for trees with > 60 gifts) */}
+      {showAllGiftsModal && activeTree && (
+        <AllGiftsModal
+          ownerName={activeTree.ownerName}
+          gifts={allLoadedGifts}
+          totalGifts={giftSummary.totalGifts}
+          visibleIn3D={giftSummary.visibleIn3D}
+          isOwner={isOwner}
+          sentGiftIdHere={sentGiftIdHere}
+          unlockStatus={unlockStatus}
+          hasMore={hasMoreGifts && allLoadedGifts.length < giftSummary.totalGifts}
+          loadingMore={loadingMoreGifts}
+          lang={lang}
+          onSelectGift={(gift) => {
+            setShowAllGiftsModal(false);
+            handleGift3DClick(gift);
+          }}
+          onLoadMore={() => void handleLoadMoreGifts()}
+          onClose={() => setShowAllGiftsModal(false)}
         />
       )}
 

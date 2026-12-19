@@ -66,6 +66,9 @@ export function generateTreeId(ownerName: string): string {
   return `${base}-${suffix}`;
 }
 
+export const MAX_VISIBLE_3D_GIFTS = 60;
+export const GIFT_PAGE_SIZE = 60;
+
 export function generateRandomId(prefix = 'id'): string {
   const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
   let out = `${prefix}_`;
@@ -75,8 +78,61 @@ export function generateRandomId(prefix = 'id'): string {
   return out;
 }
 
+/**
+ * Generates a Firestore-safe gift ID whose lexicographical order places newest gifts first,
+ * allowing single-field queries (where treeId == X, limit 60) to surface latest gifts
+ * without requiring a composite Firestore index.
+ */
+export function generateSortableGiftId(nowMs: number = Date.now()): string {
+  const maxMs = 9999999999999; // Year 2286
+  const clamped = Math.max(0, Math.min(maxMs, Math.floor(nowMs)));
+  const revTs = (maxMs - clamped).toString(36).padStart(9, '0');
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  let rand = '';
+  for (let i = 0; i < 6; i++) {
+    rand += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `gift_${revTs}_${rand}`;
+}
+
 export function isValidEntityId(id: string): boolean {
   return ID_REGEX.test(id);
+}
+
+export interface GiftDisplaySummary {
+  totalGifts: number;
+  visibleIn3D: number;
+  isCapped: boolean;
+  hiddenCount: number;
+}
+
+export function getGiftDisplaySummary(
+  loadedCount: number,
+  totalCount: number,
+  max3D: number = MAX_VISIBLE_3D_GIFTS
+): GiftDisplaySummary {
+  const safeLoaded = Math.max(0, Math.floor(loadedCount));
+  const totalGifts = Math.max(safeLoaded, Math.floor(totalCount));
+  const visibleIn3D = Math.min(safeLoaded, Math.max(1, Math.floor(max3D)));
+  const isCapped = totalGifts > visibleIn3D;
+  const hiddenCount = Math.max(0, totalGifts - visibleIn3D);
+  return { totalGifts, visibleIn3D, isCapped, hiddenCount };
+}
+
+export function formatGiftNumber(n: number): string {
+  return new Intl.NumberFormat('en-US').format(Math.max(0, Math.floor(n)));
+}
+
+export function formatGiftCapBadge(
+  visibleIn3D: number,
+  totalGifts: number,
+  lang: Language
+): string {
+  const vis = formatGiftNumber(visibleIn3D);
+  const tot = formatGiftNumber(totalGifts);
+  return lang === 'es'
+    ? `Se muestran ${vis} de ${tot} en el árbol`
+    : `Showing ${vis} of ${tot} on the tree`;
 }
 
 /**
@@ -280,6 +336,7 @@ export function validateGiftDraft(draft: GiftDraft, lang: Language = 'es'): Vali
 export interface GiftPlacement {
   x: number;
   z: number;
+  yOffset: number;
   rotationY: number;
   scale: number;
 }
@@ -311,41 +368,62 @@ const OUTER_SHOWCASE_ANGLES = [
 ];
 
 /**
- * Deterministic front-first dual-ring placement around the Christmas tree pedestal
- * so even 1–3 gifts sit prominently in front of the tree (+Z) without hiding behind foliage.
+ * Deterministic front-first multi-ring + cozy stacked-tier placement around the Christmas tree pedestal.
+ * Supports up to MAX_VISIBLE_3D_GIFTS (60) gifts cleanly inside the pedestal without crowding or clipping.
  */
 export function computeGiftPlacement(
   index: number,
   _total: number,
   style: TreeStyle
 ): GiftPlacement {
-  const innerCap = INNER_SHOWCASE_ANGLES.length;
-  const isInner = index < innerCap;
-  const jitter = (((index * 37) % 11) - 5) * 0.018;
+  const innerCap = INNER_SHOWCASE_ANGLES.length; // 10
+  const midCap = 26; // indices 10..25 (16 gifts)
+  const outerCap = 46; // indices 26..45 (20 gifts)
+  const jitter = (((index * 37) % 11) - 5) * 0.016;
+  const stylePad = style === 'minecraft' ? 0.04 : 0;
 
   let angle: number;
-  if (isInner) {
-    angle = INNER_SHOWCASE_ANGLES[index] + jitter;
-  } else {
-    const outerIdx = index - innerCap;
-    const baseAngle =
-      outerIdx < OUTER_SHOWCASE_ANGLES.length
-        ? OUTER_SHOWCASE_ANGLES[outerIdx]
-        : Math.PI * 0.5 + outerIdx * 2.39996; // Golden angle fallback for 20+ gifts
-    angle = baseAngle + jitter;
-  }
+  let radius: number;
+  let yOffset = 0;
+  let scale = 1.0;
 
-  const baseRadius = style === 'minecraft' ? 1.66 : 1.62;
-  const radius = isInner
-    ? baseRadius + (((index * 19) % 5) - 2) * 0.035
-    : baseRadius + 0.42 + (((index * 23) % 5) - 2) * 0.03;
+  if (index < innerCap) {
+    // Ring 0 (0..9): Inner hero showcase ring
+    angle = INNER_SHOWCASE_ANGLES[index] + jitter;
+    radius = 1.58 + stylePad + (((index * 19) % 5) - 2) * 0.03;
+    scale = 1.0;
+  } else if (index < midCap) {
+    // Ring 1 (10..25): Mid ring
+    const ringIdx = index - innerCap;
+    const baseAngle =
+      ringIdx < OUTER_SHOWCASE_ANGLES.length
+        ? OUTER_SHOWCASE_ANGLES[ringIdx]
+        : Math.PI * 0.5 + ((ringIdx - OUTER_SHOWCASE_ANGLES.length + 0.5) / 6) * Math.PI * 2;
+    angle = baseAngle + jitter;
+    radius = 1.9 + stylePad + (((index * 23) % 5) - 2) * 0.025;
+    scale = 0.86;
+  } else if (index < outerCap) {
+    // Ring 2 (26..45): Outer pedestal perimeter ring
+    const ringIdx = index - midCap;
+    const ringCount = outerCap - midCap; // 20
+    angle = Math.PI * 0.5 + (ringIdx / ringCount) * Math.PI * 2 + 0.14 + jitter * 0.7;
+    radius = 2.18 + stylePad + (((index * 17) % 3) - 1) * 0.03;
+    scale = 0.75;
+  } else {
+    // Tier 2 (46..59+): Cozy upper stacked mound resting over the base rings
+    const stackIdx = index - outerCap;
+    const stackCount = Math.max(1, MAX_VISIBLE_3D_GIFTS - outerCap); // 14
+    angle = Math.PI * 0.5 + (stackIdx / stackCount) * Math.PI * 2 + 0.22 + jitter * 0.6;
+    radius = 1.66 + stylePad + (stackIdx % 2 === 0 ? 0.12 : -0.06);
+    yOffset = 0.34 + (stackIdx % 3) * 0.035;
+    scale = 0.72;
+  }
 
   const x = Math.cos(angle) * radius;
   const z = Math.sin(angle) * radius;
   const rotationY = -angle + Math.PI * 0.5 + (((index * 13) % 7) - 3) * 0.11;
-  const scale = isInner ? 1.0 : 0.9;
 
-  return { x, z, rotationY, scale };
+  return { x, z, yOffset, rotationY, scale };
 }
 
 export function buildTreeShareUrl(origin: string, treeId: string): string {

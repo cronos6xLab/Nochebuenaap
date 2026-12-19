@@ -6,12 +6,16 @@ import {
   computeGiftPlacement,
   describeGiftBox,
   extractSocialDisplayHandle,
+  formatGiftCapBadge,
   generateAccessCode,
+  generateSortableGiftId,
   generateTreeId,
   getGiftDisplayLabel,
+  getGiftDisplaySummary,
   getUnlockStatus,
   isValidAccessCodeFormat,
   isValidEntityId,
+  MAX_VISIBLE_3D_GIFTS,
   normalizeAccessCode,
   normalizeSocialUrl,
   resolveGiftSenderName,
@@ -185,4 +189,42 @@ test('social URL normalization converts handles, phone numbers, and URLs safely 
   assert.equal(validateGiftDraft(secretDraft, 'es').valid, true);
   assert.equal(resolveGiftSenderName(secretDraft, 'es'), 'Amigo secreto');
   assert.equal(resolveGiftSenderName(secretDraft, 'en'), 'Secret Santa');
+});
+
+test('60-gift 3D cap summary, badge formatting, sortable IDs, and 60-gift placement stay bounded', () => {
+  assert.equal(MAX_VISIBLE_3D_GIFTS, 60);
+
+  const small = getGiftDisplaySummary(6, 6);
+  assert.deepEqual(small, { totalGifts: 6, visibleIn3D: 6, isCapped: false, hiddenCount: 0 });
+
+  const huge = getGiftDisplaySummary(60, 1235);
+  assert.deepEqual(huge, { totalGifts: 1235, visibleIn3D: 60, isCapped: true, hiddenCount: 1175 });
+
+  // Even after paginating 180 gifts into the list modal, 3D visible count stays capped at 60
+  const paginated = getGiftDisplaySummary(180, 1235);
+  assert.equal(paginated.visibleIn3D, 60);
+  assert.equal(paginated.totalGifts, 1235);
+  assert.equal(paginated.isCapped, true);
+
+  assert.equal(formatGiftCapBadge(60, 1235, 'es'), 'Se muestran 60 de 1,235 en el árbol');
+  assert.equal(formatGiftCapBadge(60, 1235, 'en'), 'Showing 60 of 1,235 on the tree');
+
+  // Sortable gift IDs are valid entity IDs and place newer gifts lexicographically first
+  const olderId = generateSortableGiftId(1700000000000);
+  const newerId = generateSortableGiftId(1700000060000);
+  assert.equal(isValidEntityId(olderId), true);
+  assert.equal(isValidEntityId(newerId), true);
+  assert.ok(newerId < olderId, `Expected newer ID (${newerId}) < older ID (${olderId})`);
+
+  // All 60 placements remain inside the pedestal radius and stack cleanly for tier 2
+  for (let i = 0; i < MAX_VISIBLE_3D_GIFTS; i++) {
+    const p = computeGiftPlacement(i, MAX_VISIBLE_3D_GIFTS, 'ceramic');
+    const r = Math.hypot(p.x, p.z);
+    assert.ok(r >= 1.45 && r <= 2.35, `Gift #${i} radius ${r} out of pedestal bounds`);
+    if (i < 46) {
+      assert.equal(p.yOffset, 0);
+    } else {
+      assert.ok(p.yOffset > 0.3, `Stacked gift #${i} should have yOffset > 0.3`);
+    }
+  }
 });
