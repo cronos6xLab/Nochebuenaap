@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import {
   BOX_COLORS,
   getSwatchLabel,
+  GIFT_BOW_STYLES,
   GIFT_FINISHES,
   GIFT_SHAPES,
   RIBBON_COLORS,
@@ -48,6 +49,14 @@ function BoxShapeGlyph({ id }: { id: GiftShapeId }) {
       </svg>
     );
   }
+  if (id === 'hexagonal') {
+    return (
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <path d="M12 3l7.5 4.3v9.4L12 21l-7.5-4.3V7.3L12 3z" />
+        <path d="M4.5 11.2h15" />
+      </svg>
+    );
+  }
   if (id === 'bag') {
     return (
       <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.5">
@@ -86,7 +95,8 @@ export function GiftComposerSheet({
     draft.finish,
     draft.boxColor,
     draft.ribbonColor,
-    lang
+    lang,
+    draft.bowStyle
   );
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -159,7 +169,7 @@ export function GiftComposerSheet({
                 <div className="mb-2 text-[13px] font-medium text-[#2A352E]">
                   {lang === 'es' ? 'Forma' : 'Shape'}
                 </div>
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                <div className="grid grid-cols-3 gap-2">
                   {GIFT_SHAPES.map((s) => {
                     const active = draft.shape === s.id;
                     return (
@@ -291,22 +301,72 @@ export function GiftComposerSheet({
                   })}
                 </div>
               </div>
+              {/* Bow Style (Estilo de moño) */}
+              <div className="pb-1">
+                <div className="mb-2 text-[13px] font-medium text-[#2A352E]">
+                  {lang === 'es' ? 'Estilo de moño' : 'Bow style'}
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {GIFT_BOW_STYLES.map((b) => {
+                    const active = (draft.bowStyle ?? 'classic') === b.id;
+                    return (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => onChangeDraft({ bowStyle: b.id })}
+                        className={`rounded-2xl px-2.5 py-2.5 text-center text-[12.5px] font-medium transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#141D18] text-[#F6F6F2]'
+                            : 'bg-[#E9E8E1] text-[#222B25] hover:bg-[#E1E0D8]'
+                        }`}
+                      >
+                        {b[lang]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </>
           ) : (
             <>
-              {/* Step 2: Sender Name & Message */}
+              {/* Step 2: Sender Name + Amigo Secreto Checkbox & Message */}
               <div>
-                <label
-                  htmlFor="gift-sender-name"
-                  className="block text-[13px] font-medium text-[#2A352E]"
-                >
-                  {lang === 'es' ? 'Tu nombre' : 'Your name'}
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="gift-sender-name"
+                    className="block text-[13px] font-semibold text-[#2A352E]"
+                  >
+                    {lang === 'es' ? 'Tu nombre' : 'Your name'}
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-[13px] font-medium text-[#5D665F] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(draft.isSecretSanta)}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        onChangeDraft({
+                          isSecretSanta: checked,
+                          senderName: checked ? '' : draft.senderName,
+                        });
+                        if (localError) setLocalError(null);
+                      }}
+                      className="h-4 w-4 rounded border-[#17211B]/35 accent-[#1A3124] cursor-pointer"
+                    />
+                    <span>{lang === 'es' ? 'Amigo secreto' : 'Secret Santa'}</span>
+                  </label>
+                </div>
                 <input
                   id="gift-sender-name"
                   type="text"
                   maxLength={60}
-                  value={draft.senderName}
+                  disabled={Boolean(draft.isSecretSanta)}
+                  value={
+                    draft.isSecretSanta
+                      ? lang === 'es'
+                        ? 'Amigo secreto'
+                        : 'Secret Santa'
+                      : draft.senderName
+                  }
                   onChange={(e) => {
                     onChangeDraft({ senderName: e.target.value });
                     if (localError) setLocalError(null);
@@ -314,7 +374,7 @@ export function GiftComposerSheet({
                   placeholder={
                     lang === 'es' ? 'Así sabrá de quién es' : 'So they know who it is from'
                   }
-                  className="mt-1.5 w-full rounded-xl border border-[#17211B]/22 bg-[#F6F6F2] px-4 py-3 text-base text-[#17211B] placeholder:text-[#8A928B] focus:border-[#1A3124] focus:outline-none"
+                  className="mt-1.5 w-full rounded-xl border border-[#17211B]/22 bg-[#F6F6F2] px-4 py-3 text-base text-[#17211B] placeholder:text-[#8A928B] focus:border-[#1A3124] focus:outline-none disabled:bg-[#EAE9E1] disabled:text-[#5B645D]"
                 />
               </div>
 

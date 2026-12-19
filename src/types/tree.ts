@@ -41,7 +41,9 @@ export type EnvironmentId = 'studio' | 'night' | 'sunset' | 'aurora' | 'cabin';
 
 export type WeatherId = 'none' | 'snow' | 'blizzard' | 'sparkles';
 
-export type GiftShapeId = 'cube' | 'tall' | 'flat' | 'hatbox' | 'bag';
+export type GiftShapeId = 'cube' | 'tall' | 'flat' | 'hatbox' | 'hexagonal' | 'bag';
+
+export type GiftBowStyleId = 'classic' | 'double' | 'tag';
 
 export type GiftFinishId =
   | 'matte'
@@ -193,6 +195,8 @@ export interface GiftDraft {
   finish: GiftFinishId;
   boxColor: BoxColorId;
   ribbonColor: RibbonColorId;
+  bowStyle: GiftBowStyleId;
+  isSecretSanta?: boolean;
   senderName: string;
   message: string;
 }
@@ -222,6 +226,8 @@ export const DEFAULT_GIFT_DRAFT: GiftDraft = {
   finish: 'glossy',
   boxColor: 'wax',
   ribbonColor: 'brass',
+  bowStyle: 'classic',
+  isSecretSanta: false,
   senderName: '',
   message: '',
 };
@@ -417,7 +423,14 @@ export const GIFT_SHAPES: { id: GiftShapeId; es: string; en: string }[] = [
   { id: 'tall', es: 'Alta', en: 'Tall' },
   { id: 'flat', es: 'Plana', en: 'Flat' },
   { id: 'hatbox', es: 'Sombrerera', en: 'Hatbox' },
+  { id: 'hexagonal', es: 'Hexagonal', en: 'Hexagonal' },
   { id: 'bag', es: 'Bolsa', en: 'Gift Bag' },
+];
+
+export const GIFT_BOW_STYLES: { id: GiftBowStyleId; es: string; en: string }[] = [
+  { id: 'classic', es: 'Clásico', en: 'Classic' },
+  { id: 'double', es: 'Doble lujo', en: 'Double Luxury' },
+  { id: 'tag', es: 'Con etiqueta', en: 'With Tag' },
 ];
 
 export const GIFT_FINISHES: {
@@ -484,6 +497,7 @@ export const HERO_SHOWCASE_GIFTS: GiftRecord[] = [
     finish: 'snowflakes',
     boxColor: 'sky',
     ribbonColor: 'silver',
+    bowStyle: 'double',
     createdAtMs: 1765900000000,
   },
   {
@@ -491,10 +505,11 @@ export const HERO_SHOWCASE_GIFTS: GiftRecord[] = [
     treeId: 'hero',
     senderName: 'Mateo',
     message: 'Brindemos por todas las aventuras que vienen en el año nuevo.',
-    shape: 'flat',
+    shape: 'hexagonal',
     finish: 'metallic',
     boxColor: 'mustard',
     ribbonColor: 'rose',
+    bowStyle: 'tag',
     createdAtMs: 1765900100000,
   },
   {
@@ -506,6 +521,7 @@ export const HERO_SHOWCASE_GIFTS: GiftRecord[] = [
     finish: 'plaid',
     boxColor: 'emerald',
     ribbonColor: 'gold',
+    bowStyle: 'tag',
     createdAtMs: 1765900200000,
   },
   {
@@ -517,6 +533,7 @@ export const HERO_SHOWCASE_GIFTS: GiftRecord[] = [
     finish: 'glossy',
     boxColor: 'wax',
     ribbonColor: 'brass',
+    bowStyle: 'classic',
     createdAtMs: 1765900300000,
   },
   {
@@ -528,6 +545,7 @@ export const HERO_SHOWCASE_GIFTS: GiftRecord[] = [
     finish: 'candy',
     boxColor: 'crimson',
     ribbonColor: 'cream',
+    bowStyle: 'double',
     createdAtMs: 1765900400000,
   },
   {
@@ -535,10 +553,11 @@ export const HERO_SHOWCASE_GIFTS: GiftRecord[] = [
     treeId: 'hero',
     senderName: 'Lucas',
     message: '¡Por muchas risas más juntos este próximo año!',
-    shape: 'cube',
+    shape: 'flat',
     finish: 'dots',
     boxColor: 'burgundy',
     ribbonColor: 'cream',
+    bowStyle: 'classic',
     createdAtMs: 1765900500000,
   },
 ];
@@ -577,6 +596,7 @@ export const DEMO_TREE_GIFTS: GiftRecord[] = [
     finish: 'snowflakes',
     boxColor: 'navy',
     ribbonColor: 'silver',
+    bowStyle: 'double',
     createdAtMs: new Date('2026-12-16T13:00:00Z').getTime(),
   },
   {
@@ -584,10 +604,11 @@ export const DEMO_TREE_GIFTS: GiftRecord[] = [
     treeId: DEMO_TREE_ID,
     senderName: 'Mariana',
     message: 'Te deseo una Nochebuena mágica llena de cafecito caliente y abrazos.',
-    shape: 'flat',
+    shape: 'hexagonal',
     finish: 'plaid',
     boxColor: 'emerald',
     ribbonColor: 'gold',
+    bowStyle: 'tag',
     createdAtMs: new Date('2026-12-16T14:00:00Z').getTime(),
   },
   {
@@ -599,17 +620,20 @@ export const DEMO_TREE_GIFTS: GiftRecord[] = [
     finish: 'candy',
     boxColor: 'crimson',
     ribbonColor: 'cream',
+    bowStyle: 'tag',
     createdAtMs: new Date('2026-12-16T15:00:00Z').getTime(),
   },
   {
     id: 'demo-gift-4',
     treeId: DEMO_TREE_ID,
-    senderName: 'Lucía',
+    senderName: 'Amigo secreto',
+    isSecretSanta: true,
     message: 'Por otro año de amistad incondicional y risas interminables.',
     shape: 'hatbox',
     finish: 'holographic',
     boxColor: 'teal',
     ribbonColor: 'cream',
+    bowStyle: 'double',
     createdAtMs: new Date('2026-12-16T16:00:00Z').getTime(),
   },
   {
@@ -621,6 +645,7 @@ export const DEMO_TREE_GIFTS: GiftRecord[] = [
     finish: 'trees',
     boxColor: 'cream',
     ribbonColor: 'wax',
+    bowStyle: 'classic',
     createdAtMs: new Date('2026-12-16T17:00:00Z').getTime(),
   },
   {
@@ -629,9 +654,10 @@ export const DEMO_TREE_GIFTS: GiftRecord[] = [
     senderName: 'Javier',
     message: 'Un pequeño detalle lleno de cariño para abrir bajo el árbol.',
     shape: 'flat',
-    finish: 'matte',
+    finish: 'stars',
     boxColor: 'lavender',
     ribbonColor: 'rose',
+    bowStyle: 'tag',
     createdAtMs: new Date('2026-12-16T18:00:00Z').getTime(),
   },
 ];

@@ -524,6 +524,52 @@ export function getGiftPatternTexture(
   return tex;
 }
 
+export function getGiftTagTexture(accentHex: string): THREE.CanvasTexture {
+  const key = `gift_tag_${accentHex}`;
+  const existing = textureCache.get(key);
+  if (existing) return existing;
+
+  const [canvas, ctx] = createCanvas(128, 192);
+  ctx.fillStyle = '#FBF7EE';
+  ctx.fillRect(0, 0, 128, 192);
+
+  // Subtle decorative border frame
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 4;
+  ctx.strokeRect(10, 10, 108, 172);
+
+  // Eyelet punch ring near top center
+  ctx.fillStyle = '#D4A84B';
+  ctx.beginPath();
+  ctx.arc(64, 30, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#5C4422';
+  ctx.beginPath();
+  ctx.arc(64, 30, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tiny festive gold star emblem
+  ctx.fillStyle = accentHex;
+  drawTinyStar(ctx, 64, 72, 5, 16, 7);
+
+  // Handwritten-style "Para / De" lines
+  ctx.strokeStyle = 'rgba(23, 33, 27, 0.32)';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  for (const ly of [112, 134, 156]) {
+    ctx.beginPath();
+    ctx.moveTo(26, ly);
+    ctx.lineTo(102, ly);
+    ctx.stroke();
+  }
+
+  const tex = finalizeTexture(canvas, true, false, 1, 4);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  textureCache.set(key, tex);
+  return tex;
+}
+
 function drawSnowflake(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
   ctx.lineWidth = 1.9;
   for (let i = 0; i < 6; i++) {

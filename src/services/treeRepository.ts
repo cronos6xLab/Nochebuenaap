@@ -18,6 +18,7 @@ import {
   DEMO_TREE_RECORD,
   type GiftDraft,
   type GiftRecord,
+  type Language,
   type TreeConfig,
   type TreeRecord,
 } from '../types/tree';
@@ -28,6 +29,7 @@ import {
   getDefaultUnlockYear,
   isValidEntityId,
   normalizeAccessCode,
+  resolveGiftSenderName,
   sanitizeSocialLinks,
   sha256Hex,
 } from '../utils/treeLogic';
@@ -136,6 +138,8 @@ function mapGiftDoc(id: string, data: Record<string, unknown>): GiftRecord {
     finish: (data.finish as GiftRecord['finish']) ?? 'glossy',
     boxColor: (data.boxColor as GiftRecord['boxColor']) ?? 'wax',
     ribbonColor: (data.ribbonColor as GiftRecord['ribbonColor']) ?? 'brass',
+    bowStyle: (data.bowStyle as GiftRecord['bowStyle']) ?? 'classic',
+    isSecretSanta: Boolean(data.isSecretSanta),
     createdAtMs: tsToMs(data.createdAt),
   };
 }
@@ -376,13 +380,16 @@ export function subscribeToTreeGifts(
 
 export async function addGiftToTree(
   treeId: string,
-  draft: GiftDraft
+  draft: GiftDraft,
+  lang: Language = 'es'
 ): Promise<GiftRecord> {
   const giftId = generateRandomId('gift');
   const senderToken = generateRandomId('tok') + generateRandomId('sec');
   const senderTokenHash = await sha256Hex(senderToken);
-  const cleanSender = draft.senderName.trim().slice(0, 60);
+  const cleanSender = resolveGiftSenderName(draft, lang);
   const cleanMessage = draft.message.trim().slice(0, 400);
+  const bowStyle = draft.bowStyle ?? 'classic';
+  const isSecretSanta = Boolean(draft.isSecretSanta);
 
   const giftRecord: GiftRecord = {
     id: giftId,
@@ -393,6 +400,8 @@ export async function addGiftToTree(
     finish: draft.finish,
     boxColor: draft.boxColor,
     ribbonColor: draft.ribbonColor,
+    bowStyle,
+    isSecretSanta,
     createdAtMs: Date.now(),
   };
 
@@ -418,6 +427,8 @@ export async function addGiftToTree(
       finish: draft.finish,
       boxColor: draft.boxColor,
       ribbonColor: draft.ribbonColor,
+      bowStyle,
+      isSecretSanta,
       createdAt: serverTimestamp(),
     });
 

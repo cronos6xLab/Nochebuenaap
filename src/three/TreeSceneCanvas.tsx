@@ -304,9 +304,19 @@ export function TreeSceneCanvas({
     rimLight.position.set(-5.2, 4.5, -5.5);
     scene.add(rimLight);
 
-    const treeGlowLight = new THREE.PointLight(0xffd27d, 0.9, 8.5, 1.7);
-    treeGlowLight.position.set(0, 2.2, 0.8);
-    scene.add(treeGlowLight);
+    // 3 evenly distributed spiral fairy glow lights (replaces single front hotspot light)
+    // Positioned at generous radius around the tree so illumination wraps evenly and matches the lights
+    const fairyLights: THREE.PointLight[] = [
+      new THREE.PointLight(0xffd27d, 0.55, 8.5, 1.65),
+      new THREE.PointLight(0xffd27d, 0.55, 8.5, 1.65),
+      new THREE.PointLight(0xffd27d, 0.55, 8.5, 1.65),
+    ];
+    fairyLights[0].position.set(1.85, 1.3, 1.05);
+    fairyLights[1].position.set(-1.75, 2.3, 1.1);
+    fairyLights[2].position.set(0.05, 3.2, -1.75);
+    for (const fl of fairyLights) {
+      scene.add(fl);
+    }
 
     // =========================================================================
     // ENVIRONMENT BACKDROPS (Sky Dome, Day Clouds & Sun, Sunset, Aurora, Cabin)
@@ -701,6 +711,7 @@ export function TreeSceneCanvas({
     // Entrance Drop Animation State
     let treeDropStart = -1;
     const treeDropDuration = 0.72;
+    let pendingGiftDrop = false;
     let clockTime = 0;
 
     const raycaster = new THREE.Raycaster();
@@ -795,18 +806,23 @@ export function TreeSceneCanvas({
       auroraProps.visible = envId === 'aurora';
       cabinProps.visible = envId === 'cabin';
 
-      const hasLights = configRef.current.lights !== 'none';
-      if (!hasLights) {
-        treeGlowLight.intensity = 0;
+      const lightPreset = configRef.current.lights;
+      if (lightPreset === 'none') {
+        for (const fl of fairyLights) {
+          fl.intensity = 0;
+        }
       } else {
-        const lightColor =
-          configRef.current.lights === 'ice'
-            ? 0x93c5fd
-            : configRef.current.lights === 'multicolor'
-              ? 0xffd6a5
-              : 0xffcf77;
-        treeGlowLight.color.set(lightColor);
-        treeGlowLight.intensity = theme.isDark ? 2.6 : 0.85;
+        const presetColors =
+          lightPreset === 'ice'
+            ? [0x93c5fd, 0xbae6fd, 0x7dd3fc]
+            : lightPreset === 'multicolor'
+              ? [0xff6b6b, 0xffd166, 0x4ea8de]
+              : [0xffd27d, 0xffe4a0, 0xffc456];
+        const baseIntensity = theme.isDark ? 1.15 : 0.38;
+        fairyLights.forEach((fl, idx) => {
+          fl.color.setHex(presetColors[idx % presetColors.length]);
+          fl.intensity = baseIntensity;
+        });
       }
     };
 
@@ -845,6 +861,27 @@ export function TreeSceneCanvas({
     };
 
     const rebuildGifts = (forceDropAll = false) => {
+      // Preserve in-progress falling state across async tree config rebuilds
+      const activeDropStates = new Map<
+        string,
+        { dropStart: number; dropDuration: number; dropFromY: number; tiltX: number; tiltZ: number }
+      >();
+      if (!forceDropAll) {
+        for (const existingGroup of giftGroups) {
+          const gid = String(existingGroup.userData.giftId ?? '');
+          const ds = (existingGroup.userData.dropStart as number) ?? -1;
+          if (gid && ds >= 0) {
+            activeDropStates.set(gid, {
+              dropStart: ds,
+              dropDuration: (existingGroup.userData.dropDuration as number) || 0.92,
+              dropFromY: (existingGroup.userData.dropFromY as number) || 5.8,
+              tiltX: (existingGroup.userData.tiltX as number) || 0,
+              tiltZ: (existingGroup.userData.tiltZ as number) || 0,
+            });
+          }
+        }
+      }
+
       while (giftsHolder.children.length > 0) {
         const child = giftsHolder.children[0];
         giftsHolder.remove(child);
@@ -856,6 +893,10 @@ export function TreeSceneCanvas({
       const list = giftsRef.current;
       const inTreeView = framingModeRef.current === 'tree';
       const nextKnown = new Set<string>();
+      const triggerCascade = inTreeView && list.length > 0 && (forceDropAll || pendingGiftDrop);
+      if (triggerCascade) {
+        pendingGiftDrop = false;
+      }
 
       list.forEach((gift, index) => {
         nextKnown.add(gift.id);
@@ -873,17 +914,34 @@ export function TreeSceneCanvas({
         meshGroup.scale.setScalar(placement.scale);
         meshGroup.userData.baseY = landedY;
         meshGroup.userData.baseScale = placement.scale;
+        meshGroup.userData.baseRotY = placement.rotationY;
 
+        const preserved = activeDropStates.get(gift.id);
         const isBrandNew = !knownGiftIds.has(gift.id) && knownGiftIds.size > 0;
-        const shouldDrop = (forceDropAll || isBrandNew) && inTreeView;
-        if (shouldDrop) {
-          const staggerDelay = forceDropAll ? 0.14 + Math.min(index, 14) * 0.1 : 0.02;
-          const dropFromY = landedY + 4.9 + (index % 4) * 0.4;
+        const shouldDrop = (triggerCascade || isBrandNew) && inTreeView;
+        if (preserved && !triggerCascade) {
+          meshGroup.userData.dropStart = preserved.dropStart;
+          meshGroup.userData.dropDuration = preserved.dropDuration;
+          meshGroup.userData.dropFromY = preserved.dropFromY;
+          meshGroup.userData.tiltX = preserved.tiltX;
+          meshGroup.userData.tiltZ = preserved.tiltZ;
+          meshGroup.position.y = preserved.dropFromY;
+        } else if (shouldDrop) {
+          const staggerDelay = triggerCascade ? 0.12 + Math.min(index, 14) * 0.095 : 0.04;
+          const dropFromY = landedY + 5.6 + (index % 3) * 0.45;
+          const tiltSign = index % 2 === 0 ? 1 : -1;
           meshGroup.userData.dropStart = clockTime + staggerDelay;
-          meshGroup.userData.dropDuration = 0.85;
+          meshGroup.userData.dropDuration = 0.92;
           meshGroup.userData.dropFromY = dropFromY;
+          meshGroup.userData.tiltX = tiltSign * 0.24;
+          meshGroup.userData.tiltZ = -tiltSign * 0.18;
           meshGroup.position.y = dropFromY;
-          meshGroup.scale.setScalar(placement.scale * 0.65);
+          meshGroup.scale.setScalar(placement.scale * 0.01);
+          const shadow = meshGroup.userData.shadowMesh as THREE.Mesh | undefined;
+          if (shadow) {
+            shadow.scale.setScalar(0.3);
+            (shadow.material as THREE.MeshBasicMaterial).opacity = 0.06;
+          }
         } else {
           meshGroup.userData.dropStart = -1;
         }
@@ -911,6 +969,7 @@ export function TreeSceneCanvas({
           finish: draft.finish,
           boxColor: draft.boxColor,
           ribbonColor: draft.ribbonColor,
+          bowStyle: draft.bowStyle,
         },
         configRef.current.style,
         isSoftwareGl,
@@ -931,15 +990,20 @@ export function TreeSceneCanvas({
     triggerTreeEntranceRef.current = (animateDrop: boolean) => {
       treeHolder.rotation.y = 0;
       giftsHolder.rotation.y = 0;
+      knownGiftIds = new Set<string>();
       syncCameraTargets();
       if (animateDrop) {
         treeDropStart = clockTime;
+        pendingGiftDrop = true;
         if (currentTreeRig) {
           currentTreeRig.treeContentGroup.position.y = 2.4;
         }
-        rebuildGifts(true);
+        if (giftsRef.current.length > 0) {
+          rebuildGifts(true);
+        }
       } else {
         treeDropStart = -1;
+        pendingGiftDrop = false;
         if (currentTreeRig) {
           currentTreeRig.treeContentGroup.position.y = 0;
         }
@@ -1198,25 +1262,46 @@ export function TreeSceneCanvas({
 
         currentTreeRig.topperGroup.rotation.y = Math.sin(clockTime * 0.7) * 0.16;
 
-        // Genuine ON/OFF blinking Christmas lights in alternating festive chase groups
+        // Genuine ON/OFF blinking Christmas lights + per-bulb glow halo + 3 synced distributed fairy lights
         const bulbs = currentTreeRig.bulbMeshes;
+        const channelOnSums = [0, 0, 0];
+        const channelCounts = [0, 0, 0];
         for (let i = 0; i < bulbs.length; i++) {
           const mat = bulbs[i].material as THREE.MeshStandardMaterial;
-          const base = (bulbs[i].userData.baseEmissive as number) || 1.55;
-          const groupPhase = (i % 3) * 2.094; // 3 alternating blink channels
+          const base = (bulbs[i].userData.baseEmissive as number) || 1.65;
+          const ch = i % 3;
+          const groupPhase = ch * 2.094;
           const rawWave = Math.sin(clockTime * 3.8 + groupPhase + (i % 5) * 0.25);
-          // Smooth steep blink curve: visibly turns dim OFF (~0.06) and pops bright ON (~2.5)
           const onFactor = THREE.MathUtils.smoothstep(rawWave, -0.32, 0.36);
-          mat.emissiveIntensity = 0.06 + base * 1.55 * onFactor;
-          const bulbScale = 0.86 + 0.28 * onFactor;
+          mat.emissiveIntensity = 0.05 + base * 1.55 * onFactor;
+          const bulbScale = 0.85 + 0.26 * onFactor;
           bulbs[i].scale.setScalar(bulbScale);
+          const haloMat = bulbs[i].userData.haloMat as THREE.MeshBasicMaterial | undefined;
+          if (haloMat) {
+            haloMat.opacity = 0.02 + 0.34 * onFactor;
+          }
+          channelOnSums[ch] += onFactor;
+          channelCounts[ch] += 1;
         }
 
-        // Subtle synchronized fairy point light shimmer
+        // Sync the 3 distributed spiral fairy lights directly to the 3 blinking bulb channels
         if (configRef.current.lights !== 'none') {
           const theme = ENVIRONMENT_THEMES[configRef.current.environment] ?? ENVIRONMENT_THEMES.studio;
-          const baseGlow = theme.isDark ? 2.5 : 0.85;
-          treeGlowLight.intensity = baseGlow * (0.82 + 0.26 * Math.sin(clockTime * 3.8));
+          const baseGlow = theme.isDark ? 1.45 : 0.55;
+          const rot = treeHolder.rotation.y;
+          const baseAngles = [0.52, 2.58, -1.52];
+          const baseRadii = [2.1, 2.05, 1.8];
+          const baseHeights = [1.3, 2.3, 3.2];
+          for (let ch = 0; ch < fairyLights.length; ch++) {
+            const avgOn = channelCounts[ch] > 0 ? channelOnSums[ch] / channelCounts[ch] : 0.5;
+            fairyLights[ch].intensity = baseGlow * (0.35 + 1.05 * avgOn);
+            const ang = baseAngles[ch] + rot;
+            fairyLights[ch].position.set(
+              Math.cos(ang) * baseRadii[ch],
+              baseHeights[ch],
+              Math.sin(ang) * baseRadii[ch]
+            );
+          }
         }
 
         // Gentle sway & hover pop on 3D social media ornament medallions
@@ -1232,37 +1317,67 @@ export function TreeSceneCanvas({
         }
       }
 
-      // Gift boxes: staggered drop-in animation from above OR smooth hover lift
+      // Gift boxes: polished staggered drop-in physics from above (tilt, bounce, squash, ground-pinned shadow)
       for (let i = 0; i < giftGroups.length; i++) {
         const g = giftGroups[i];
         const baseY = (g.userData.baseY as number) || 0.244;
         const baseScale = (g.userData.baseScale as number) || 1.0;
+        const baseRotY = (g.userData.baseRotY as number) ?? g.rotation.y;
         const dropStart = (g.userData.dropStart as number) ?? -1;
+        const shadow = g.userData.shadowMesh as THREE.Mesh | undefined;
 
         if (dropStart >= 0) {
           const elapsedDrop = clockTime - dropStart;
-          const dropFromY = (g.userData.dropFromY as number) || baseY + 5.0;
-          const duration = (g.userData.dropDuration as number) || 0.85;
+          const dropFromY = (g.userData.dropFromY as number) || baseY + 5.6;
+          const duration = (g.userData.dropDuration as number) || 0.92;
 
           if (elapsedDrop <= 0) {
-            // Waiting for stagger slot — keep high above out of sight
             g.position.y = dropFromY;
             g.scale.setScalar(baseScale * 0.01);
+            if (shadow) {
+              shadow.visible = false;
+            }
           } else {
             const p = Math.min(1, elapsedDrop / duration);
             const eased = bounceOut(p);
-            g.position.y = THREE.MathUtils.lerp(dropFromY, baseY, eased);
-            const popIn = Math.min(1, p * 4.5);
-            // Subtle squash on first impact around p ~ 0.36
-            const impactSquash = Math.exp(-Math.pow((p - 0.36) * 14, 2)) * 0.14;
-            g.scale.set(
-              baseScale * popIn * (1 + impactSquash),
-              baseScale * popIn * (1 - impactSquash),
-              baseScale * popIn * (1 + impactSquash)
-            );
+            const curY = THREE.MathUtils.lerp(dropFromY, baseY, eased);
+            g.position.y = curY;
+
+            // Smooth pop-in scale + crisp squash-and-stretch on first & second landing impact
+            const popIn = Math.min(1, p * 5.2);
+            const impact1 = Math.exp(-Math.pow((p - 0.365) * 16, 2)) * 0.16;
+            const impact2 = Math.exp(-Math.pow((p - 0.725) * 18, 2)) * 0.06;
+            const squash = impact1 + impact2;
+            const sx = baseScale * popIn * (1 + squash);
+            const sy = baseScale * popIn * (1 - squash);
+            g.scale.set(sx, sy, sx);
+
+            // Playful airborne tilt & tiny spin that straightens smoothly as the gift lands
+            const airFactor = Math.max(0, 1 - p * 2.4);
+            g.rotation.x = ((g.userData.tiltX as number) || 0) * airFactor;
+            g.rotation.z = ((g.userData.tiltZ as number) || 0) * airFactor;
+            g.rotation.y = baseRotY + airFactor * 0.55;
+
+            // Ground-pinned dynamic contact shadow growing darker & wider as the gift approaches the pedestal
+            if (shadow) {
+              shadow.visible = true;
+              const heightRatio = Math.max(0, Math.min(1, (curY - baseY) / (dropFromY - baseY)));
+              const sScale = 0.38 + (1 - heightRatio) * 0.62;
+              shadow.scale.setScalar(sScale);
+              shadow.position.y = 0.008 - (curY - baseY) / Math.max(0.05, sy);
+              (shadow.material as THREE.MeshBasicMaterial).opacity = 0.08 + (1 - heightRatio) * 0.37;
+            }
+
             if (p >= 1) {
               g.position.y = baseY;
+              g.rotation.set(0, baseRotY, 0);
               g.scale.setScalar(baseScale);
+              if (shadow) {
+                shadow.visible = true;
+                shadow.position.y = 0.008;
+                shadow.scale.setScalar(1);
+                (shadow.material as THREE.MeshBasicMaterial).opacity = 0.45;
+              }
               g.userData.dropStart = -1;
             }
           }

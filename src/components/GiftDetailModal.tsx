@@ -35,7 +35,8 @@ export function GiftDetailModal({
     gift.finish,
     gift.boxColor,
     gift.ribbonColor,
-    lang
+    lang,
+    gift.bowStyle
   );
 
   const heading = isOwner

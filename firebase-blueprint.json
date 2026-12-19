@@ -86,7 +86,7 @@
         "treeId": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
         "senderName": { "type": "string", "minLength": 1, "maxLength": 60 },
         "message": { "type": "string", "minLength": 1, "maxLength": 400 },
-        "shape": { "type": "string", "enum": ["cube", "tall", "flat", "hatbox", "bag"] },
+        "shape": { "type": "string", "enum": ["cube", "tall", "flat", "hatbox", "hexagonal", "bag"] },
         "finish": {
           "type": "string",
           "enum": [
@@ -107,6 +107,8 @@
           "type": "string",
           "enum": ["brass", "gold", "silver", "cream", "rose", "wax", "emerald", "pine", "navy", "black"]
         },
+        "bowStyle": { "type": "string", "enum": ["classic", "double", "tag"] },
+        "isSecretSanta": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": [

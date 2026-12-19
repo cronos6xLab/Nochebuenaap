@@ -1,5 +1,6 @@
 import type {
   BoxColorId,
+  GiftBowStyleId,
   GiftDraft,
   GiftFinishId,
   GiftShapeId,
@@ -12,6 +13,7 @@ import type {
 } from '../types/tree';
 import {
   BOX_COLORS,
+  GIFT_BOW_STYLES,
   GIFT_FINISHES,
   GIFT_SHAPES,
   RIBBON_COLORS,
@@ -238,13 +240,20 @@ export function validateTreeOwnerName(ownerName: string, lang: Language = 'es'):
   return { valid: true };
 }
 
+export function resolveGiftSenderName(draft: GiftDraft, lang: Language = 'es'): string {
+  if (draft.isSecretSanta) {
+    return lang === 'es' ? 'Amigo secreto' : 'Secret Santa';
+  }
+  return draft.senderName.trim().slice(0, 60);
+}
+
 export function validateGiftDraft(draft: GiftDraft, lang: Language = 'es'): ValidationResult {
-  const name = draft.senderName.trim();
+  const name = draft.isSecretSanta ? 'Amigo secreto' : draft.senderName.trim();
   const message = draft.message.trim();
-  if (name.length < 1) {
+  if (!draft.isSecretSanta && name.length < 1) {
     return {
       valid: false,
-      error: lang === 'es' ? 'Escribe tu nombre para saber de quién es el regalo.' : 'Enter your name so they know who it is from.',
+      error: lang === 'es' ? 'Escribe tu nombre o marca "Amigo secreto".' : 'Enter your name or check "Secret Santa".',
     };
   }
   if (name.length > 60) {
@@ -364,25 +373,32 @@ export function describeGiftBox(
   finish: GiftFinishId,
   boxColor: BoxColorId,
   ribbonColor: RibbonColorId,
-  lang: Language
+  lang: Language,
+  bowStyle?: GiftBowStyleId
 ): string {
   const shapeLabel = GIFT_SHAPES.find((s) => s.id === shape)?.[lang] ?? shape;
   const finishObj = GIFT_FINISHES.find((f) => f.id === finish);
   const finishLabel = finishObj ? finishObj[lang].toLowerCase() : finish;
   const colorLabel = BOX_COLORS.find((c) => c.id === boxColor)?.[lang].toLowerCase() ?? boxColor;
   const ribbonLabel = RIBBON_COLORS.find((r) => r.id === ribbonColor)?.[lang].toLowerCase() ?? ribbonColor;
+  const bowObj = bowStyle && bowStyle !== 'classic' ? GIFT_BOW_STYLES.find((b) => b.id === bowStyle) : undefined;
+  const bowSuffix = bowObj
+    ? lang === 'es'
+      ? ` · ${bowObj.es.toLowerCase()}`
+      : ` · ${bowObj.en.toLowerCase()}`
+    : '';
 
   if (shape === 'bag') {
     if (lang === 'es') {
-      return `Bolsa ${finishLabel} color ${colorLabel}, asas ${ribbonLabel}`;
+      return `Bolsa ${finishLabel} color ${colorLabel}, lazo ${ribbonLabel}${bowSuffix}`;
     }
-    return `${finishLabel} gift bag in ${colorLabel}, ${ribbonLabel} handles`;
+    return `${finishLabel} gift bag in ${colorLabel}, ${ribbonLabel} handles${bowSuffix}`;
   }
 
   if (lang === 'es') {
-    return `Caja ${shapeLabel.toLowerCase()} ${finishLabel} color ${colorLabel}, lazo ${ribbonLabel}`;
+    return `Caja ${shapeLabel.toLowerCase()} ${finishLabel} color ${colorLabel}, lazo ${ribbonLabel}${bowSuffix}`;
   }
-  return `${shapeLabel} ${finishLabel} box in ${colorLabel}, ${ribbonLabel} ribbon`;
+  return `${shapeLabel} ${finishLabel} box in ${colorLabel}, ${ribbonLabel} ribbon${bowSuffix}`;
 }
 
 export function getGiftDisplayLabel(

@@ -376,7 +376,7 @@ function NochebuenaApp() {
     setSubmittingGift(true);
     setGiftFormError(null);
     try {
-      const created = await addGiftToTree(activeTreeId, giftDraft);
+      const created = await addGiftToTree(activeTreeId, giftDraft, lang);
       soundEngine.playGiftPlaced();
       setGifts((prev) => (prev.some((g) => g.id === created.id) ? prev : [...prev, created]));
       setSentGiftIdHere(created.id);

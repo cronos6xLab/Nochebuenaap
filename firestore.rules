@@ -63,7 +63,11 @@ service cloud.firestore {
     }
 
     function isValidGiftShape(val) {
-      return val is string && val in ['cube', 'tall', 'flat', 'hatbox', 'bag'];
+      return val is string && val in ['cube', 'tall', 'flat', 'hatbox', 'hexagonal', 'bag'];
+    }
+
+    function isValidBowStyle(val) {
+      return val is string && val in ['classic', 'double', 'tag'];
     }
 
     function isValidGiftFinish(val) {
@@ -164,7 +168,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'treeId', 'senderName', 'message', 'shape', 'finish',
-          'boxColor', 'ribbonColor', 'createdAt'
+          'boxColor', 'ribbonColor', 'bowStyle', 'isSecretSanta', 'createdAt'
         ])
         && data.id == giftId
         && isValidId(data.id)
@@ -176,6 +180,8 @@ service cloud.firestore {
         && isValidGiftFinish(data.finish)
         && isValidBoxColor(data.boxColor)
         && isValidRibbonColor(data.ribbonColor)
+        && (!('bowStyle' in data) || isValidBowStyle(data.bowStyle))
+        && (!('isSecretSanta' in data) || data.isSecretSanta is bool)
         && data.createdAt == request.time;
     }
 

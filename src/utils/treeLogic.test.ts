@@ -14,6 +14,7 @@ import {
   isValidEntityId,
   normalizeAccessCode,
   normalizeSocialUrl,
+  resolveGiftSenderName,
   sanitizeSocialLinks,
   sha256Hex,
   validateGiftDraft,
@@ -113,7 +114,7 @@ test('share URLs and gift description formatting work cleanly', () => {
   assert.equal(desc, 'Caja plana brillante color morado, lazo rosa');
 
   const bagDesc = describeGiftBox('bag', 'matte', 'wax', 'brass', 'es');
-  assert.equal(bagDesc, 'Bolsa mate color lacre, asas latón');
+  assert.equal(bagDesc, 'Bolsa mate color lacre, lazo latón');
 });
 
 test('gift display label hides sender names from visitors but shows them to tree owners', () => {
@@ -171,4 +172,17 @@ test('social URL normalization converts handles, phone numbers, and URLs safely 
 
   const snowDesc = describeGiftBox('cube', 'snowflakes', 'sky', 'silver', 'es');
   assert.equal(snowDesc, 'Caja cubo copos color cielo, lazo plata');
+
+  const hexDesc = describeGiftBox('hexagonal', 'stars', 'wax', 'brass', 'es', 'tag');
+  assert.equal(hexDesc, 'Caja hexagonal estrellas color lacre, lazo latón · con etiqueta');
+
+  const secretDraft = {
+    ...DEFAULT_GIFT_DRAFT,
+    isSecretSanta: true,
+    senderName: '',
+    message: '¡Feliz Navidad secreta!',
+  };
+  assert.equal(validateGiftDraft(secretDraft, 'es').valid, true);
+  assert.equal(resolveGiftSenderName(secretDraft, 'es'), 'Amigo secreto');
+  assert.equal(resolveGiftSenderName(secretDraft, 'en'), 'Secret Santa');
 });

@@ -337,11 +337,14 @@ function buildCeramicTree(
   const glazeHex = getSwatchHex(TREE_COLORS, config.treeColor, '#284A3A');
   const ceramicMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(glazeHex),
-    roughness: 0.17,
-    metalness: 0.03,
-    clearcoat: 0.92,
-    clearcoatRoughness: 0.11,
-    envMapIntensity: 1.15,
+    roughness: 0.48,
+    metalness: 0.01,
+    clearcoat: 0.14,
+    clearcoatRoughness: 0.56,
+    envMapIntensity: 0.36,
+    sheen: 0.18,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(glazeHex).lerp(new THREE.Color('#ffffff'), 0.22),
   });
 
   // Turned dark walnut trunk
@@ -399,8 +402,23 @@ function buildCeramicTree(
       new THREE.Vector2(0.02, h),
     ];
 
-    const latheGeo = new THREE.LatheGeometry(points, isSoftwareGl ? 32 : 48);
-    latheGeo.computeVertexNormals();
+    const segments = isSoftwareGl ? 40 : 64;
+    const latheGeo = new THREE.LatheGeometry(points, segments);
+    // Explicitly weld seam normals at phi=0 and phi=2π so no vertical shading line can ever appear
+    const normAttr = latheGeo.attributes.normal;
+    if (normAttr) {
+      const ptsPerCol = points.length;
+      const lastColOffset = segments * ptsPerCol;
+      for (let p = 0; p < ptsPerCol; p++) {
+        const nx = (normAttr.getX(p) + normAttr.getX(lastColOffset + p)) * 0.5;
+        const ny = (normAttr.getY(p) + normAttr.getY(lastColOffset + p)) * 0.5;
+        const nz = (normAttr.getZ(p) + normAttr.getZ(lastColOffset + p)) * 0.5;
+        const len = Math.hypot(nx, ny, nz) || 1;
+        normAttr.setXYZ(p, nx / len, ny / len, nz / len);
+        normAttr.setXYZ(lastColOffset + p, nx / len, ny / len, nz / len);
+      }
+      normAttr.needsUpdate = true;
+    }
     const tierMesh = new THREE.Mesh(latheGeo, ceramicMat);
     tierMesh.position.y = y;
     tierMesh.castShadow = enableShadows;
@@ -442,6 +460,7 @@ function buildCeramicTree(
     treeGroup.add(new THREE.Mesh(wireGeo, wireMat));
 
     const bulbGeo = new THREE.SphereGeometry(0.036, 10, 8);
+    const haloGeo = new THREE.SphereGeometry(0.082, 8, 8);
     const bulbCount = 54;
     for (let b = 0; b < bulbCount; b++) {
       const u = (b + 0.5) / bulbCount;
@@ -450,13 +469,26 @@ function buildCeramicTree(
       const bulbMat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(cHex),
         emissive: new THREE.Color(cHex),
-        emissiveIntensity: 1.55,
+        emissiveIntensity: 1.65,
         roughness: 0.18,
       });
       const bulb = new THREE.Mesh(bulbGeo, bulbMat);
       bulb.position.copy(pos);
+
+      // Soft localized additive glow aura around each lit fairy bulb
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(cHex),
+        transparent: true,
+        opacity: 0.34,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const halo = new THREE.Mesh(haloGeo, haloMat);
+      bulb.add(halo);
+
       bulb.userData.phase = b * 0.67;
-      bulb.userData.baseEmissive = 1.55;
+      bulb.userData.baseEmissive = 1.65;
+      bulb.userData.haloMat = haloMat;
       treeGroup.add(bulb);
       bulbMeshes.push(bulb);
     }
